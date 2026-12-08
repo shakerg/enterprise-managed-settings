@@ -90,6 +90,7 @@ test("settings summary covers sandbox and telemetry controls", () => {
   state.sandbox.filesystem.deniedPaths = { managed: true, items: ["~/.ssh"] };
   state.sandbox.network.allowOutbound = "false";
   state.sandbox.network.proxyUrl = "http://proxy.example.com:8080";
+  state.sandbox.network.extraCaCertificates = ["/etc/ssl/corp-root-ca.pem"];
   state.sandbox.keychainAccess = "false";
   state.telemetry.managed = true;
   state.telemetry.enabled = "true";
@@ -106,6 +107,7 @@ test("settings summary covers sandbox and telemetry controls", () => {
   assert.match(summary, /Denied paths `~\/\.ssh` are added to the user's blocked filesystem paths\./);
   assert.match(summary, /Outbound network access is blocked\./);
   assert.match(summary, /Network requests use proxy `http:\/\/proxy\.example\.com:8080`\./);
+  assert.match(summary, /Additional Copilot CLI CA certificates are loaded from `\/etc\/ssl\/corp-root-ca\.pem`\./);
   assert.match(summary, /macOS Keychain access is blocked\./);
   assert.match(summary, /Collector endpoint: `https:\/\/otel\.example\.com`\./);
   assert.match(summary, /Capture account and device identity is on\./);
@@ -178,12 +180,56 @@ test("full sandbox userPolicy round-trips", () => {
       auth: { git: false, gh: false },
       userPolicy: {
         filesystem: { readwritePaths: ["/tmp/work"], readonlyPaths: [], deniedPaths: ["~/.ssh"] },
-        network: { allowOutbound: true, allowLocalNetwork: false, proxy: { url: "http://proxy:8080" } },
+        network: {
+          allowOutbound: true,
+          allowLocalNetwork: false,
+          proxy: { url: "http://proxy:8080" },
+          extraCaCertificates: ["/etc/ssl/corp-root-ca.pem", "C:\\certs\\proxy-ca.pem"],
+        },
         seatbelt: { keychainAccess: false },
       },
     },
   };
   assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src);
+});
+
+test("sandbox CA certificates stay outside the overridable wrapper", () => {
+  const state = EMS.parseSettings({
+    sandbox: {
+      overridable: { enabled: true, userPolicy: { network: { extraCaCertificates: ["/ignored.pem"] } } },
+      userPolicy: { network: { extraCaCertificates: ["/etc/ssl/corp-root-ca.pem"] } },
+    },
+  });
+
+  assert.equal(state.sandbox.overridable, true);
+  assert.deepEqual(state.sandbox.network.extraCaCertificates, ["/etc/ssl/corp-root-ca.pem"]);
+  assert.deepEqual(EMS.buildSettings(state), {
+    sandbox: {
+      overridable: { enabled: true },
+      userPolicy: { network: { extraCaCertificates: ["/etc/ssl/corp-root-ca.pem"] } },
+    },
+  });
+  assert.ok(EMS.validate(state).some((issue) => issue.level === "warning" && issue.message.includes("sandbox.overridable")));
+});
+
+test("malformed sandbox CA certificate values are ignored with a warning", () => {
+  const state = EMS.parseSettings({
+    sandbox: { userPolicy: { network: { extraCaCertificates: ["/valid.pem", 3] } } },
+  });
+
+  assert.deepEqual(state.sandbox.network.extraCaCertificates, []);
+  assert.ok(EMS.validate(state).some((issue) => issue.level === "warning" && issue.message.includes("extraCaCertificates")));
+  assert.deepEqual(EMS.buildSettings(state), { sandbox: {} });
+});
+
+test("sandbox CA certificate paths must be absolute", () => {
+  const state = EMS.parseSettings({
+    sandbox: { userPolicy: { network: { extraCaCertificates: ["relative.pem", "/etc/ssl/root.pem", "C:\\certs\\root.pem"] } } },
+  });
+
+  assert.deepEqual(EMS.validate(state).filter((issue) => issue.level === "error").map((issue) => issue.message), [
+    'extraCaCertificates entry "relative.pem" must be an absolute path.',
+  ]);
 });
 
 test("server-managed network ignores unsupported host rules", () => {
@@ -199,7 +245,13 @@ test("server-managed network ignores unsupported host rules", () => {
     },
   });
 
-  assert.deepEqual(Object.keys(parsed.sandbox.network).sort(), ["allowLocalNetwork", "allowOutbound", "proxyUrl"]);
+  assert.deepEqual(Object.keys(parsed.sandbox.network).sort(), [
+    "allowLocalNetwork",
+    "allowOutbound",
+    "extraCaCertificates",
+    "extraCaCertificatesInvalid",
+    "proxyUrl",
+  ]);
   assert.deepEqual(EMS.buildSettings(parsed), {
     sandbox: { userPolicy: { network: { allowOutbound: false } } },
   });

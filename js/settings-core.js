@@ -103,6 +103,8 @@
           allowOutbound: UNSET,
           allowLocalNetwork: UNSET,
           proxyUrl: "",
+          extraCaCertificates: [],
+          extraCaCertificatesInvalid: false,
         },
         keychainAccess: UNSET,
       },
@@ -299,12 +301,20 @@
       setIf(net, "allowOutbound", tri(sb.network.allowOutbound));
       setIf(net, "allowLocalNetwork", tri(sb.network.allowLocalNetwork));
       if (clean(sb.network.proxyUrl)) net.proxy = { url: clean(sb.network.proxyUrl) };
+      const caPaths = Array.isArray(sb.network.extraCaCertificates)
+        ? sb.network.extraCaCertificates.filter((path) => typeof path === "string" && path.trim()).map(clean)
+        : [];
+      if (caPaths.length) net.extraCaCertificates = caPaths;
+      if (sb.overridable && caPaths.length) delete net.extraCaCertificates;
       if (Object.keys(net).length) up.network = net;
       const kc = tri(sb.keychainAccess);
       if (kc !== undefined) up.seatbelt = { keychainAccess: kc };
       if (Object.keys(up).length) o.userPolicy = up;
 
       out.sandbox = wrap(o, sb.overridable);
+      if (sb.overridable && caPaths.length) {
+        out.sandbox.userPolicy = { network: { extraCaCertificates: caPaths } };
+      }
     }
 
     return out;
@@ -428,6 +438,8 @@
       if (network.allowOutbound !== UNSET) sandboxLines.push(tri(network.allowOutbound, "Outbound network access", "is not blocked by this setting.", "is blocked."));
       if (network.allowLocalNetwork !== UNSET) sandboxLines.push(tri(network.allowLocalNetwork, "Local network access", "is not restricted by this setting.", "is restricted."));
       if (network.proxyUrl) sandboxLines.push(`Network requests use proxy ${code(network.proxyUrl)}.`);
+      if (Array.isArray(network.extraCaCertificates) && network.extraCaCertificates.length)
+        sandboxLines.push(`Additional Copilot CLI CA certificates are loaded from ${list(network.extraCaCertificates)}.`);
       if (sandbox.keychainAccess !== UNSET)
         sandboxLines.push(tri(sandbox.keychainAccess, "macOS Keychain access", "is not blocked by this setting.", "is blocked."));
     }
@@ -620,7 +632,11 @@
     if (src.deniedMcpServers !== undefined) s.deniedMcpServers = { managed: true, items: parseMcp(src.deniedMcpServers) };
 
     if (src.sandbox !== undefined) {
-      const u = unwrap(src.sandbox);
+      const rawSandbox = src.sandbox;
+      const wrapped = isObj(rawSandbox) && isObj(rawSandbox.overridable);
+      const u = wrapped
+        ? { value: rawSandbox.overridable, overridable: true }
+        : unwrap(rawSandbox);
       const v = isObj(u.value) ? u.value : {};
       const sb = s.sandbox;
       sb.managed = true;
@@ -642,6 +658,16 @@
       sb.network.allowOutbound = toTri(net.allowOutbound);
       sb.network.allowLocalNetwork = toTri(net.allowLocalNetwork);
       sb.network.proxyUrl = (isObj(net.proxy) && net.proxy.url) || "";
+      const directNetwork = wrapped && isObj(rawSandbox.userPolicy) && isObj(rawSandbox.userPolicy.network)
+        ? rawSandbox.userPolicy.network
+        : null;
+      const caValue = directNetwork ? directNetwork.extraCaCertificates : net.extraCaCertificates;
+      sb.network.extraCaCertificatesInvalid = Boolean(
+        (wrapped && Object.prototype.hasOwnProperty.call(net, "extraCaCertificates")) ||
+        (caValue !== undefined && (!Array.isArray(caValue) || !caValue.every((path) => typeof path === "string")))
+      );
+      if (Array.isArray(caValue) && caValue.every((path) => typeof path === "string"))
+        sb.network.extraCaCertificates = caValue;
       if (isObj(up.seatbelt)) sb.keychainAccess = toTri(up.seatbelt.keychainAccess);
     }
 
@@ -753,6 +779,14 @@
           if (!/^(\/|~|[A-Za-z]:[\\/]|\$)/.test(pth)) add("warning", "sandbox", `${k} entry "${pth}" should be an absolute path.`);
         })
       );
+      if (sb.network.extraCaCertificatesInvalid)
+        add("warning", "sandbox", "extraCaCertificates must be an array of strings and must not be inside sandbox.overridable; malformed values are ignored.");
+      if (!Array.isArray(sb.network.extraCaCertificates)) {
+        add("warning", "sandbox", "extraCaCertificates must be an array of strings and malformed values are ignored.");
+      } else sb.network.extraCaCertificates.forEach((path) => {
+        if (typeof path !== "string" || !path.trim() || !/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path.trim()))
+          add("error", "sandbox", `extraCaCertificates entry "${path}" must be an absolute path.`);
+      });
     }
 
     const t = s.telemetry;
