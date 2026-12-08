@@ -136,6 +136,7 @@
     refresh: [1, 1, 1, 0, 0],
     mcp: [1, 1, 1, 1, 1],
     sandbox: [1, 1, 1, 0, 0],
+    extraCaCertificates: [1, 0, 0, 0, 0],
   };
 
   const STEPS = [
@@ -738,6 +739,14 @@
         ${triRow(`${S}.network.allowLocalNetwork`, "<code>allowLocalNetwork</code>", "Off restricts local network access. Windows proxying and CLI host rules require it; behavior varies by OS.")}
       </div>
       ${textField(`${S}.network.proxyUrl`, { label: "Upstream proxy URL <span class=\"card-key\">proxy.url</span>", placeholder: "http://proxy.example.com:8080", mono: true })}
+      </div>
+      <div class="subcard">
+        <div class="subcard-title">Extra CA certificates <span class="card-key">extraCaCertificates</span></div>
+        <div class="hint">Additional public CA certificate PEM files for Copilot CLI. Use absolute paths to files installed on every applicable device; use device-managed settings for OS-specific paths.</div>
+        ${support("extraCaCertificates")}
+        ${stringList(`${S}.network.extraCaCertificates`, { placeholder: "/etc/ssl/corp-root-ca.pem" })}
+        <p class="hint">Each file must be readable, contain only X.509 CA certificates marked <code>CA:TRUE</code>, and contain no private keys. Missing, unreadable, relative, or invalid certificate files can stop sandboxed launches using the local proxy. Certificates add to system roots only while the local proxy is active; network permissions and TLS verification still apply. A trusted CA can vouch for any destination, so restrict write access to administrators.</p>
+        <p class="hint">Server-managed, device-managed, and personal CA paths are additive; users cannot remove administrator-set paths. This key is server-managed only, not repository-managed, and must remain outside <code>sandbox.overridable</code>.</p>
       </div>
       <p class="hint">Host allow/block rules (including CIDR rules) are not supported in server-managed <code>managed-settings.json</code>. Configure them through Copilot CLI user or device-managed settings; see <a href="https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/cloud-and-local-sandboxes/configuring-local-sandbox-settings#configuring-network-settings" target="_blank" rel="noopener">network settings guidance</a>.</p>
       <h3 style="font-size: var(--fs-md); margin-top: 4px">macOS Seatbelt <span class="card-key">userPolicy.seatbelt</span></h3>
