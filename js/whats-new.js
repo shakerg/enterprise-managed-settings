@@ -6,6 +6,12 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
+    "date": "2026-12-12",
+    "type": "model",
+    "title": "1 model added: gpt-6.3-astra",
+    "step": "model"
+  },
+  {
     "date": "2026-12-02",
     "type": "model",
     "title": "1 removed: claude-opus-4.8-fast",

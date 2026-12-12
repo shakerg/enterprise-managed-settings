@@ -1,7 +1,7 @@
 /* Offline fallback for the model pick list. Generated from the GitHub docs
    "Supported AI models in Copilot" table; the app refreshes it live when online. */
 window.EMS_MODELS_SNAPSHOT = {
-  "fetchedAt": "2026-12-02",
+  "fetchedAt": "2026-12-12",
   "models": [
     {
       "id": "gpt-5.3-codex",
@@ -66,6 +66,12 @@ window.EMS_MODELS_SNAPSHOT = {
     {
       "id": "gpt-6.2-sol",
       "name": "GPT-6.2 Sol",
+      "provider": "OpenAI",
+      "status": "GA"
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
       "provider": "OpenAI",
       "status": "GA"
     },
