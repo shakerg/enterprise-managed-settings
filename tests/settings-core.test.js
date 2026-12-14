@@ -184,6 +184,34 @@ test("overridable wrappers round-trip", () => {
   assert.deepEqual(EMS.buildSettings(state), src);
 });
 
+test("strictPluginOnlyCustomization round-trips booleans, category arrays, and overrides", () => {
+  const examples = [
+    { strictPluginOnlyCustomization: true },
+    { strictPluginOnlyCustomization: false },
+    { strictPluginOnlyCustomization: [] },
+    { strictPluginOnlyCustomization: ["mcp", "extensions"] },
+    { strictPluginOnlyCustomization: { overridable: true } },
+    { strictPluginOnlyCustomization: { overridable: ["skills", "agents"] } },
+  ];
+  examples.forEach((src) => assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src));
+
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  assert.equal(EMS.hasOverridable(state), true);
+  assert.deepEqual(EMS.validate(state), []);
+});
+
+test("strictPluginOnlyCustomization summary and validation describe selected categories", () => {
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp", "extensions"] } });
+  assert.match(EMS.summarizeSettings(state), /Standalone customizations are restricted for these categories: `mcp`, `extensions`\. This is a team-overridable default\./);
+  assert.deepEqual(EMS.validate(state), []);
+
+  const invalid = EMS.parseSettings({ strictPluginOnlyCustomization: ["unknown"] });
+  assert.deepEqual(EMS.buildSettings(invalid), { strictPluginOnlyCustomization: ["unknown"] });
+  assert.ok(EMS.validate(invalid).some((issue) => issue.level === "error" && issue.step === "plugins"));
+  invalid.strictPluginOnlyCustomization.mode = "all";
+  assert.deepEqual(EMS.validate(invalid), []);
+});
+
 test("full sandbox userPolicy round-trips", () => {
   const src = {
     sandbox: {
@@ -394,4 +422,11 @@ test("compareMarkdown groups changes by effect and hides header values", () => {
   assert.match(md, /  - Added: `Shell\(rm \*\)`/);
   assert.doesNotMatch(md, /Bearer/);
   assert.doesNotMatch(md, /Loosened restrictions/);
+});
+
+test("compareSettings treats strictPluginOnlyCustomization booleans as category lists", () => {
+  const r = EMS.compareSettings({ strictPluginOnlyCustomization: ["skills"] }, { strictPluginOnlyCustomization: true });
+  assert.equal(r.changes.length, 1);
+  assert.deepEqual([r.changes[0].section, r.changes[0].effect, r.changes[0].added], ["Plugins", "tightened", ["agents", "hooks", "mcp", "extensions"]]);
+  assert.equal(EMS.compareSettings({ strictPluginOnlyCustomization: true }, { strictPluginOnlyCustomization: false }).changes[0].effect, "loosened");
 });

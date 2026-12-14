@@ -14,6 +14,13 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Restrict standalone customization categories to plugins or managed settings",
+    "step": "plugins",
+    "key": "strictPluginOnlyCustomization"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Set the default Fusion effort tier",
     "step": "model",
     "key": "fusionTier"
