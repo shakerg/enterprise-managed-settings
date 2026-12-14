@@ -85,7 +85,8 @@ jobs:
             echo
             echo "## What to do"
             echo "- Review the diff below and decide which changes affect \`managed-settings.json\` (new or removed keys, allowed values, overridable support, client support, minimum versions, validation rules)."
-            echo "- Update \`js/settings-core.js\` (state, build, parse, validate) and \`js/app.js\` (wizard UI, client support chips, help text)."
+            echo "- Update \`js/settings-core.js\` (state, build, parse, validate) and \`js/app.js\` (wizard UI, help text)."
+            echo "- If the **Client support by key** table, its footnotes or any per-key client note (for example \"applies only to Agent Host\" or \"Copilot CLI only\") changed, or a key was added or removed, update \`CLIENT_SUPPORT\` in \`js/settings-core.js\` (support flags, partial-support notes, minimum versions) and the client support tests. Table cells read \`Supported\` or \`Not supported\`; footnotes give minimum versions."
             echo "- Add or update tests in \`tests/settings-core.test.js\` and make sure \`node --test tests/settings-core.test.js\` passes."
             echo "- Update \`README.md\` if behavior changes."
             echo "- Add an entry to \`js/whats-new.js\` for each new or changed setting (\`type: \"setting\"\`, with \`step\` and \`key\`) so returning users see it."

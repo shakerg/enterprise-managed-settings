@@ -90,6 +90,7 @@ test("settings summary covers sandbox and telemetry controls", () => {
   state.sandbox.filesystem.deniedPaths = { managed: true, items: ["~/.ssh"] };
   state.sandbox.network.allowOutbound = "false";
   state.sandbox.network.proxyUrl = "http://proxy.example.com:8080";
+  state.sandbox.network.extraCaCertificates = ["/etc/ssl/corp-root-ca.pem"];
   state.sandbox.keychainAccess = "false";
   state.telemetry.managed = true;
   state.telemetry.enabled = "true";
@@ -106,6 +107,7 @@ test("settings summary covers sandbox and telemetry controls", () => {
   assert.match(summary, /Denied paths `~\/\.ssh` are added to the user's blocked filesystem paths\./);
   assert.match(summary, /Outbound network access is blocked\./);
   assert.match(summary, /Network requests use proxy `http:\/\/proxy\.example\.com:8080`\./);
+  assert.match(summary, /Additional Copilot CLI CA certificates are loaded from `\/etc\/ssl\/corp-root-ca\.pem`\./);
   assert.match(summary, /macOS Keychain access is blocked\./);
   assert.match(summary, /Collector endpoint: `https:\/\/otel\.example\.com`\./);
   assert.match(summary, /Capture account and device identity is on\./);
@@ -222,12 +224,56 @@ test("full sandbox userPolicy round-trips", () => {
       auth: { git: false, gh: false },
       userPolicy: {
         filesystem: { readwritePaths: ["/tmp/work"], readonlyPaths: [], deniedPaths: ["~/.ssh"] },
-        network: { allowOutbound: true, allowLocalNetwork: false, proxy: { url: "http://proxy:8080" } },
+        network: {
+          allowOutbound: true,
+          allowLocalNetwork: false,
+          proxy: { url: "http://proxy:8080" },
+          extraCaCertificates: ["/etc/ssl/corp-root-ca.pem", "C:\\certs\\proxy-ca.pem"],
+        },
         seatbelt: { keychainAccess: false },
       },
     },
   };
   assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src);
+});
+
+test("sandbox CA certificates are never emitted with an overridable sandbox", () => {
+  const wrappedOnly = EMS.parseSettings({
+    sandbox: { overridable: { enabled: true, userPolicy: { network: { extraCaCertificates: ["/ignored.pem"] } } } },
+  });
+  assert.deepEqual(wrappedOnly.sandbox.network.extraCaCertificates, []);
+  assert.deepEqual(EMS.buildSettings(wrappedOnly), { sandbox: { overridable: { enabled: true } } });
+  assert.ok(EMS.validate(wrappedOnly).some((issue) => issue.level === "warning" && issue.message.includes("sandbox.overridable")));
+
+  const sibling = EMS.parseSettings({
+    sandbox: {
+      overridable: { enabled: true },
+      userPolicy: { network: { extraCaCertificates: ["/etc/ssl/corp-root-ca.pem"] } },
+    },
+  });
+  assert.deepEqual(sibling.sandbox.network.extraCaCertificates, ["/etc/ssl/corp-root-ca.pem"]);
+  assert.deepEqual(EMS.buildSettings(sibling), { sandbox: { overridable: { enabled: true } } });
+  assert.ok(EMS.validate(sibling).some((issue) => issue.level === "error" && issue.message.includes("team-overridable sandbox")));
+});
+
+test("malformed sandbox CA certificate values are ignored with a warning", () => {
+  const state = EMS.parseSettings({
+    sandbox: { userPolicy: { network: { extraCaCertificates: ["/valid.pem", 3] } } },
+  });
+
+  assert.deepEqual(state.sandbox.network.extraCaCertificates, []);
+  assert.ok(EMS.validate(state).some((issue) => issue.level === "warning" && issue.message.includes("extraCaCertificates")));
+  assert.deepEqual(EMS.buildSettings(state), { sandbox: {} });
+});
+
+test("sandbox CA certificate paths must be absolute", () => {
+  const state = EMS.parseSettings({
+    sandbox: { userPolicy: { network: { extraCaCertificates: ["relative.pem", "/etc/ssl/root.pem", "C:\\certs\\root.pem"] } } },
+  });
+
+  assert.deepEqual(EMS.validate(state).filter((issue) => issue.level === "error").map((issue) => issue.message), [
+    'extraCaCertificates entry "relative.pem" must be an absolute path.',
+  ]);
 });
 
 test("server-managed network ignores unsupported host rules", () => {
@@ -243,7 +289,13 @@ test("server-managed network ignores unsupported host rules", () => {
     },
   });
 
-  assert.deepEqual(Object.keys(parsed.sandbox.network).sort(), ["allowLocalNetwork", "allowOutbound", "proxyUrl"]);
+  assert.deepEqual(Object.keys(parsed.sandbox.network).sort(), [
+    "allowLocalNetwork",
+    "allowOutbound",
+    "extraCaCertificates",
+    "extraCaCertificatesInvalid",
+    "proxyUrl",
+  ]);
   assert.deepEqual(EMS.buildSettings(parsed), {
     sandbox: { userPolicy: { network: { allowOutbound: false } } },
   });
@@ -401,4 +453,87 @@ test("invalid or tampered share links fail with clear errors", async () => {
   const deflated = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
   await assert.rejects(EMS.decodeShare("j." + b64url(raw)), /too large/);
   await assert.rejects(EMS.decodeShare("z." + b64url(deflated)), /too large/);
+});
+
+// ---------- client support ----------
+const cell = (row, client) => row.cells.find((c) => c.client === client);
+const clientOf = (m, id) => m.clients.find((c) => c.client === id);
+
+test("client support data covers the reference table's six clients", () => {
+  assert.deepEqual(EMS.SUPPORT_CLIENTS.map((c) => c.id), ["cli", "vscode", "app", "cloudSandbox", "cloudActions", "jetbrains"]);
+  EMS.CLIENT_SUPPORT.forEach((e) => {
+    assert.match(e.support, /^[YPN?]{6}$/, `${e.key} support flags`);
+    Object.keys(Object.assign({}, e.min, e.notes)).forEach((id) =>
+      assert.ok(EMS.SUPPORT_CLIENTS.some((c) => c.id === id), `${e.key} references unknown client ${id}`)
+    );
+  });
+  const fusion = EMS.clientSupport("fusionTier");
+  assert.deepEqual(fusion.cells.map((c) => c.min), ["1.0.104-3", "1.144.0", "1.1.33-4", "", "", "1.21.0"]);
+  assert.equal(EMS.clientSupport("permissions.disableBypassPermissionsMode").limited, false);
+  assert.equal(EMS.clientSupport("permissions.deny").limited, true, "Agent Host only in VS Code");
+  assert.equal(EMS.clientSupport("nope"), null);
+});
+
+test("compareVersions orders dotted versions with build suffixes", () => {
+  assert.equal(EMS.compareVersions("1.0.104-3", "1.0.93"), 1);
+  assert.equal(EMS.compareVersions("1.0.87-0", "1.0.93"), -1);
+  assert.equal(EMS.compareVersions("1.141.0", "1.141.0"), 0);
+  assert.equal(EMS.compareVersions("1.1.33-4", "1.1.33"), 1);
+});
+
+test("support matrix is empty for an empty configuration", () => {
+  const m = EMS.supportMatrix({});
+  assert.deepEqual(m.rows, []);
+  assert.ok(m.clients.every((c) => !c.minVersion && !c.unsupported.length));
+});
+
+test("support matrix lists only managed settings and their minimum versions", () => {
+  const m = EMS.supportMatrix({ model: { overridable: "auto" }, autoTier: "balance", permissions: { disableBypassPermissionsMode: "disable" } });
+  assert.deepEqual(m.rows.map((r) => r.key), ["permissions.disableBypassPermissionsMode", "model", "autoTier"]);
+  assert.equal(clientOf(m, "cli").minVersion, "1.0.87-0");
+  assert.equal(clientOf(m, "vscode").minVersion, "1.140.0");
+  assert.equal(clientOf(m, "app").minVersion, "");
+  assert.deepEqual(clientOf(m, "app").unsupported, ["autoTier"]);
+  assert.deepEqual(clientOf(m, "jetbrains").unsupported, ["model", "autoTier"]);
+  assert.deepEqual(clientOf(m, "cloudSandbox").partial, ["model"]);
+});
+
+test("support matrix takes the highest minimum version across settings", () => {
+  const m = EMS.supportMatrix({ sandbox: { overridable: { enabled: true } }, fusionTier: "high", autoTier: "balance" });
+  assert.equal(clientOf(m, "cli").minVersion, "1.0.104-3");
+  assert.equal(clientOf(m, "cli").minVersionKey, "fusionTier");
+  assert.equal(clientOf(m, "vscode").minVersion, "1.144.0");
+  assert.equal(clientOf(m, "app").minVersion, "1.1.33-4");
+  assert.equal(clientOf(m, "jetbrains").minVersion, "1.21.0");
+  assert.deepEqual(clientOf(m, "jetbrains").unsupported, ["autoTier", "sandbox"]);
+  assert.equal(cell(m.rows.find((r) => r.key === "sandbox"), "vscode").status, "partial");
+});
+
+test("support matrix flags nested and conditional keys from the docs example", () => {
+  const m = EMS.supportMatrix(DOCS_EXAMPLE);
+  const keys = m.rows.map((r) => r.key);
+  assert.ok(keys.includes("communication.support.url"));
+  assert.ok(keys.includes("telemetry.capture"), "fine-grained capture classes are set");
+  assert.ok(!keys.includes("fusionTier"));
+  assert.deepEqual(clientOf(m, "vscode").partial, ["permissions.deny", "permissions.ask", "permissions.allow", "telemetry.capture", "sandbox"]);
+  assert.ok(clientOf(m, "vscode").unsupported.includes("features.computerUse"));
+  const identityOnly = EMS.supportMatrix({ telemetry: { capture: { identity: true } } });
+  assert.deepEqual(identityOnly.rows.map((r) => r.key), ["telemetry", "telemetry.capture.identity"]);
+  assert.deepEqual(clientOf(identityOnly, "vscode").partial, [], "VS Code's local agent supports capture.identity");
+  assert.deepEqual(clientOf(identityOnly, "jetbrains").unsupported, ["telemetry.capture.identity"]);
+  const headers = EMS.supportMatrix({ telemetry: { headersProvider: false } });
+  assert.deepEqual(clientOf(headers, "vscode").unsupported, ["telemetry.headersProvider"]);
+  assert.deepEqual(clientOf(headers, "cli").unsupported, []);
+  const ca = EMS.supportMatrix({ sandbox: { userPolicy: { network: { extraCaCertificates: ["/etc/ca.pem"] } } } });
+  assert.deepEqual(ca.rows.map((r) => r.key), ["sandbox", "sandbox.userPolicy.network.extraCaCertificates"]);
+  assert.ok(clientOf(ca, "app").unsupported.includes("sandbox.userPolicy.network.extraCaCertificates"));
+});
+
+test("strictPluginOnlyCustomization is partial in VS Code and undocumented outside local clients", () => {
+  const m = EMS.supportMatrix({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  const row = m.rows[0];
+  assert.equal(row.key, "strictPluginOnlyCustomization");
+  assert.equal(cell(row, "vscode").status, "partial");
+  assert.equal(cell(row, "cli").status, "supported");
+  assert.deepEqual(clientOf(m, "jetbrains").unknown, ["strictPluginOnlyCustomization"]);
 });
