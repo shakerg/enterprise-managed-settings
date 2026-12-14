@@ -111,6 +111,11 @@
     },
     { key: "telemetry", support: "YYYNNY" },
     {
+      key: "telemetry.capture.identity",
+      support: "YYYNNN",
+      notes: { jetbrains: "Capture controls are supported only in Copilot CLI, the Copilot app and VS Code." },
+    },
+    {
       key: "telemetry.capture",
       label: "telemetry.capture (fine-grained)",
       paths: ["prompts", "responses", "toolArguments", "toolOutput", "policyDetail"].map((k) => `telemetry.capture.${k}`),
@@ -120,6 +125,7 @@
         jetbrains: "Fine-grained capture is supported only in Copilot CLI, the Copilot app and VS Code Agent Host.",
       },
     },
+    { key: "telemetry.headersProvider", support: "YNNNNN" },
     { key: "remoteControl", support: "YYYNNN" },
     { key: "forceRemoteSettingsRefresh", support: "YYYNNN" },
     { key: "allowedMcpServers", support: "YYYYNY" },

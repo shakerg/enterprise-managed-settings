@@ -422,7 +422,12 @@ test("support matrix flags nested and conditional keys from the docs example", (
   assert.deepEqual(clientOf(m, "vscode").partial, ["permissions.deny", "permissions.ask", "permissions.allow", "telemetry.capture", "sandbox"]);
   assert.ok(clientOf(m, "vscode").unsupported.includes("features.computerUse"));
   const identityOnly = EMS.supportMatrix({ telemetry: { capture: { identity: true } } });
-  assert.deepEqual(identityOnly.rows.map((r) => r.key), ["telemetry"]);
+  assert.deepEqual(identityOnly.rows.map((r) => r.key), ["telemetry", "telemetry.capture.identity"]);
+  assert.deepEqual(clientOf(identityOnly, "vscode").partial, [], "VS Code's local agent supports capture.identity");
+  assert.deepEqual(clientOf(identityOnly, "jetbrains").unsupported, ["telemetry.capture.identity"]);
+  const headers = EMS.supportMatrix({ telemetry: { headersProvider: false } });
+  assert.deepEqual(clientOf(headers, "vscode").unsupported, ["telemetry.headersProvider"]);
+  assert.deepEqual(clientOf(headers, "cli").unsupported, []);
   const ca = EMS.supportMatrix({ sandbox: { userPolicy: { network: { extraCaCertificates: ["/etc/ca.pem"] } } } });
   assert.deepEqual(ca.rows.map((r) => r.key), ["sandbox", "sandbox.userPolicy.network.extraCaCertificates"]);
   assert.ok(clientOf(ca, "app").unsupported.includes("sandbox.userPolicy.network.extraCaCertificates"));

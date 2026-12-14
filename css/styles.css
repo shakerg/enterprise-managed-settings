@@ -266,8 +266,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .chip-client.supported { color: var(--text); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--ok-soft); }
 .chip-client.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-soft); }
-.chip-client.unsupported { text-decoration: line-through; opacity: .7; }
-.chip-client.unknown { border-style: dashed; }
+.chip-client.unsupported { color: var(--text-muted); text-decoration: line-through; }
+.chip-client.unknown { border-style: dashed; color: var(--text-muted); }
 .chip-limited {
   display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit;
   font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 99px;
@@ -301,7 +301,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .support-table td.cell-partial { background: var(--warn-soft); }
 .support-table td.cell-partial .support-status { color: var(--warn); }
 .support-table td.cell-unsupported .support-status { color: var(--err); }
-.support-table td.cell-unknown .support-status { color: var(--text-faint); }
+.support-table td.cell-unknown .support-status { color: var(--text-muted); }
 
 /* Forms */
 .field { display: grid; gap: 6px; }
