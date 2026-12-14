@@ -237,23 +237,23 @@ test("full sandbox userPolicy round-trips", () => {
   assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src);
 });
 
-test("sandbox CA certificates stay outside the overridable wrapper", () => {
-  const state = EMS.parseSettings({
-    sandbox: {
-      overridable: { enabled: true, userPolicy: { network: { extraCaCertificates: ["/ignored.pem"] } } },
-      userPolicy: { network: { extraCaCertificates: ["/etc/ssl/corp-root-ca.pem"] } },
-    },
+test("sandbox CA certificates are never emitted with an overridable sandbox", () => {
+  const wrappedOnly = EMS.parseSettings({
+    sandbox: { overridable: { enabled: true, userPolicy: { network: { extraCaCertificates: ["/ignored.pem"] } } } },
   });
+  assert.deepEqual(wrappedOnly.sandbox.network.extraCaCertificates, []);
+  assert.deepEqual(EMS.buildSettings(wrappedOnly), { sandbox: { overridable: { enabled: true } } });
+  assert.ok(EMS.validate(wrappedOnly).some((issue) => issue.level === "warning" && issue.message.includes("sandbox.overridable")));
 
-  assert.equal(state.sandbox.overridable, true);
-  assert.deepEqual(state.sandbox.network.extraCaCertificates, ["/etc/ssl/corp-root-ca.pem"]);
-  assert.deepEqual(EMS.buildSettings(state), {
+  const sibling = EMS.parseSettings({
     sandbox: {
       overridable: { enabled: true },
       userPolicy: { network: { extraCaCertificates: ["/etc/ssl/corp-root-ca.pem"] } },
     },
   });
-  assert.ok(EMS.validate(state).some((issue) => issue.level === "warning" && issue.message.includes("sandbox.overridable")));
+  assert.deepEqual(sibling.sandbox.network.extraCaCertificates, ["/etc/ssl/corp-root-ca.pem"]);
+  assert.deepEqual(EMS.buildSettings(sibling), { sandbox: { overridable: { enabled: true } } });
+  assert.ok(EMS.validate(sibling).some((issue) => issue.level === "error" && issue.message.includes("team-overridable sandbox")));
 });
 
 test("malformed sandbox CA certificate values are ignored with a warning", () => {
