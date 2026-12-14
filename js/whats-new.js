@@ -8,6 +8,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Generate a rollout kit with deployment steps, a developer announcement and a checklist",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Compare two settings files before rollout",
     "step": "review"
   },

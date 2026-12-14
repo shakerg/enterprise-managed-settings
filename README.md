@@ -17,7 +17,11 @@ Or open `index.html` locally in a browser (no server or build step needed).
 3. On **Review & export**, the **Client support** matrix lists only the settings you manage, shows Supported, Partial or Not supported per client with notes, and summarizes the minimum version each client needs for the full configuration.
 4. Switch the live preview between generated JSON and a plain-English summary. Copy the summary as Markdown, or review contextual policy notes and validation before downloading or copying the JSON.
 5. Replacing an existing file? Use **Compare** (in the header or on the Review step) to diff the current file against the proposed one. Paste, upload, or use the builder's settings for either side. The report lists each added, removed, or changed setting by section, labels it as tightening, loosening, or neutral for developers with an impact note, flags invalid JSON and unrecognized keys, and can be copied as Markdown for a change request.
-6. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
+6. Use the **Rollout kit** on **Review & export** to plan the change. It's generated from your configuration and has three parts, each with its own **Copy** button, plus **Download rollout kit (.md)** for all of them in one Markdown file:
+   - **Deployment instructions** for server-managed (`.github-private`), MDM and file-based delivery, with commands and links to the docs.
+   - **Developer announcement** built from the plain-English summary of your managed settings, with `[DATE]` and `[CONTACT]` placeholders to fill in.
+   - **Rollout checklist**: security review, related policies, minimum client versions for version-gated settings such as `sandbox`, announcement, and monitoring the **Agent sessions** view in AI controls.
+7. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
 
 ### Share links
 
@@ -34,7 +38,7 @@ Progress, theme (system / light / dark), and dismissed policy notes are saved in
 | --- | --- |
 | `index.html` | App shell |
 | `css/styles.css` | Design tokens (black/charcoal palette, light & dark themes) and components |
-| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing, client support data (`CLIENT_SUPPORT`) and matrix (`supportMatrix`), semantic file comparison (`compareSettings`) |
+| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing, client support data (`CLIENT_SUPPORT`) and matrix (`supportMatrix`), semantic file comparison (`compareSettings`), rollout kit (`rolloutKit`) |
 | `js/models-snapshot.js` | Offline fallback list of supported models |
 | `js/whats-new.js` | Changelog behind the "What's new" banner and "New" badges |
 | `js/app.js` | Wizard UI |

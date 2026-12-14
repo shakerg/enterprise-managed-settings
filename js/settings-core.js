@@ -742,6 +742,156 @@
     ].filter(Boolean).join("\n\n");
   }
 
+  // ---------- rollout kit ----------
+  const DOCS_BASE = "https://docs.github.com/en/enterprise-cloud@latest/copilot";
+  const ROLLOUT_DOCS = {
+    reference: `${DOCS_BASE}/reference/enterprise-administrators/enterprise-managed-settings`,
+    getStarted: `${DOCS_BASE}/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/get-started`,
+    deploy: `${DOCS_BASE}/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings`,
+    teams: `${DOCS_BASE}/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/override-settings-for-teams`,
+    githubPrivate: `${DOCS_BASE}/how-tos/administer-copilot/manage-for-enterprise/manage-agents/create-github-private-repo`,
+    monitor: `${DOCS_BASE}/how-tos/administer-copilot/manage-for-enterprise/manage-agents/monitor-agentic-activity`,
+  };
+  const ROLLOUT_DATE = "[DATE]";
+  const ROLLOUT_CONTACT = "[CONTACT]";
+  // JetBrains minimum versions refer to the GitHub Copilot plugin, not the IDE.
+  const rolloutClientName = (c) => (c.client === "jetbrains" ? "GitHub Copilot plugin for JetBrains IDEs" : c.name);
+
+  function rolloutDeployment(s, settings) {
+    const teams = hasOverridable(s);
+    const lines = [
+      "## Deployment instructions",
+      "",
+      `Publish the file as a server-managed deployment, the default for most enterprises. See [Getting started with enterprise-managed settings](${ROLLOUT_DOCS.getStarted}).`,
+      "",
+      `1. Create and configure your \`.github-private\` repository and select it as your enterprise's source of client governance. See [Creating a \`.github-private\` repository](${ROLLOUT_DOCS.githubPrivate}).`,
+      "2. In the repository, create or update `copilot/managed-settings.json` with the generated file.",
+      teams
+        ? `3. Some keys use \`{ "overridable": VALUE }\`. To specialize them for enterprise teams, add files under \`copilot/teams/\` and map them to team slugs in \`copilot/team-mappings.json\`. See [Overriding enterprise-managed settings for enterprise teams](${ROLLOUT_DOCS.teams}).`
+        : null,
+      `${teams ? 4 : 3}. Commit and push your changes to the default branch.`,
+      `${teams ? 5 : 4}. In your enterprise, open **AI controls**, then the **Agents** tab, and fix any issues listed under "Copilot settings validation".`,
+      `${teams ? 6 : 5}. Confirm that users are running a supported client. Updated settings apply automatically within about an hour; restarting the client or signing in again triggers an immediate refresh.`,
+      "",
+      "```sh",
+      "git clone https://github.com/ORGANIZATION/.github-private.git",
+      "cd .github-private",
+      "mkdir -p copilot",
+      "cp /path/to/managed-settings.json copilot/managed-settings.json",
+      "git add copilot/managed-settings.json",
+      'git commit -m "Update Copilot managed settings"',
+      "git push",
+      "```",
+      "",
+      "### Other deployment methods",
+      "",
+      `Mobile device management (MDM) and file-based settings apply only to local clients, but apply to users regardless of where they get their Copilot license. When sources are combined, MDM-managed settings take precedence over server-managed settings, then file-based settings, except \`sandbox\`, \`permissions\` rules and \`strictPluginOnlyCustomization\`, which combine in the most restrictive direction. See [Choosing how to deploy enterprise-managed settings to users](${ROLLOUT_DOCS.deploy}).`,
+      "",
+      "- **MDM:** deploy each setting as a string value under `HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\GitHubCopilot` (Windows, `REG_SZ`) or in forced managed preferences for the `com.github.copilot` domain (macOS). Use dot-separated keys for nested settings, and store booleans, arrays and objects as JSON text. Linux isn't supported. Clients check for updated policies hourly.",
+      "- **File-based:** place `managed-settings.json` at `/Library/Application Support/GitHubCopilot/managed-settings.json` (macOS), `%ProgramFiles%\\GitHubCopilot\\managed-settings.json` (Windows) or `/etc/github-copilot/managed-settings.json` (Linux), then ask users to restart supported clients. For Copilot CLI on macOS and Linux, the file must be a regular file (not a symbolic link) owned by `root` and not group- or world-writable.",
+      "",
+      "```sh",
+      "# macOS",
+      'sudo mkdir -p "/Library/Application Support/GitHubCopilot"',
+      'sudo install -o root -g wheel -m 644 managed-settings.json "/Library/Application Support/GitHubCopilot/managed-settings.json"',
+      "# Linux",
+      "sudo install -D -o root -g root -m 644 managed-settings.json /etc/github-copilot/managed-settings.json",
+      "```",
+      "",
+      "```powershell",
+      "# Windows (elevated PowerShell)",
+      'New-Item -ItemType Directory -Force -Path "$env:ProgramFiles\\GitHubCopilot" | Out-Null',
+      'Copy-Item managed-settings.json "$env:ProgramFiles\\GitHubCopilot\\managed-settings.json"',
+      "```",
+    ];
+    const notes = [];
+    if (teams) notes.push("`overridable` wrappers are resolved by the server, so team overrides only work in server-managed deployments.");
+    if (s.forceRemoteSettingsRefresh)
+      notes.push("`forceRemoteSettingsRefresh` only applies after a client has received it once from the server. Deliver it through MDM or a file to apply it from the first startup.");
+    if (hasSettingPath(settings, "sandbox.userPolicy.network.extraCaCertificates"))
+      notes.push("Extra CA certificate paths must exist on every device where the policy applies.");
+    if (notes.length) lines.push("", "### Notes for this configuration", "", ...notes.map((n) => `- ${n}`));
+    return lines.filter((l) => l !== null).join("\n");
+  }
+
+  function rolloutHeadline(s) {
+    const changes = [];
+    if (s.model.managed && s.model.value && s.model.value !== "unmanaged") {
+      changes.push(s.model.value === "auto"
+        ? "new Copilot conversations will use auto model selection by default"
+        : s.model.value === "fusion"
+          ? "new Copilot conversations will use Copilot Fusion by default"
+          : `new Copilot conversations will default to \`${s.model.value}\``);
+    }
+    if (s.allowedMcpServers.managed) changes.push("Copilot can only use approved MCP servers");
+    if (s.sandbox.managed && s.sandbox.enabled === "true") changes.push("sandboxing will be on by default for supported Copilot agent sessions");
+    if (s.permissions.deny.managed && s.permissions.deny.rules.length) changes.push("some agent operations will be blocked");
+    if (s.enabledPlugins.managed && s.enabledPlugins.items.some((i) => i.enabled)) changes.push("some plugins will be installed for you");
+    if (!changes.length) return `Starting ${ROLLOUT_DATE}, GitHub Copilot will use updated enterprise settings.`;
+    const joined = changes.length === 1 ? changes[0] : `${changes.slice(0, -1).join(", ")} and ${changes[changes.length - 1]}`;
+    return `Starting ${ROLLOUT_DATE}, ${joined}.`;
+  }
+
+  function rolloutAnnouncement(s, matrix) {
+    const summary = summarizeSettings(s)
+      .replace(/^# Managed settings summary\s*/, "")
+      .replace(/^## /gm, "#### ");
+    const versions = matrix.clients.filter((c) => c.minVersion);
+    const todo = [];
+    if (versions.length) todo.push(`Update your clients: ${versions.map((c) => `${rolloutClientName(c)} ${c.minVersion} or later`).join(", ")}.`);
+    if (s.sandbox.managed) todo.push("Older clients that don't support sandbox settings can't connect once these settings are active.");
+    if (s.allowedMcpServers.managed) todo.push(`Need an MCP server that isn't on the approved list? Contact ${ROLLOUT_CONTACT} with the server name and how you use it.`);
+    todo.push(`Questions, or something blocking your work? Contact ${ROLLOUT_CONTACT}.`);
+    const help = clean(s.communication.supportUrl);
+    if (help) todo.push(`More help: ${help}`);
+    return [
+      "## Upcoming changes to GitHub Copilot",
+      "",
+      rolloutHeadline(s),
+      "",
+      "Your enterprise is rolling out managed settings for GitHub Copilot. They apply automatically to the Copilot clients that support them. Some are enforced, while others set defaults or leave the choice to you, as described below.",
+      "",
+      summary ? `### What's changing\n\n${summary}` : "No settings are managed yet.",
+      "",
+      "### What you need to do",
+      "",
+      todo.map((t) => `- ${t}`).join("\n"),
+    ].join("\n");
+  }
+
+  function rolloutChecklist(s, settings, matrix) {
+    const policies = relatedPolicies(settings);
+    const versions = matrix.clients.filter((c) => c.minVersion);
+    const items = [
+      "Review the configuration with your security team.",
+      policies.length
+        ? `Check that related Copilot policies are set: ${policies.map((p) => p.name).join(", ")}.`
+        : "Check that related Copilot policies in AI controls are set as expected.",
+      versions.length
+        ? `Check minimum client versions${s.sandbox.managed ? " (older clients are blocked while `sandbox` is managed)" : ""}: ${versions
+            .map((c) => `${rolloutClientName(c)} ${c.minVersion}+ (for \`${c.minVersionKey}\`)`)
+            .join(", ")}.`
+        : "Check that users are on supported clients. No minimum versions apply to this configuration.",
+      "Commit the file and check \"Copilot settings validation\" on the **Agents** tab in AI controls.",
+      `Send the developer announcement before ${ROLLOUT_DATE}.`,
+      `Monitor the **Agent sessions** view in AI controls after rollout. See [Monitoring agentic activity in your enterprise](${ROLLOUT_DOCS.monitor}).`,
+    ];
+    if (s.telemetry.managed && s.telemetry.enabled === "true") items.push("Confirm your OpenTelemetry collector receives data from Copilot clients.");
+    return ["## Rollout checklist", "", ...items.map((i) => `- [ ] ${i}`)].join("\n");
+  }
+
+  // Builds a rollout kit for the current configuration: deployment steps, a developer
+  // announcement (managed settings only, with [DATE]/[CONTACT] placeholders) and a checklist.
+  function rolloutKit(s) {
+    const settings = buildSettings(s);
+    const matrix = supportMatrix(settings);
+    const deployment = rolloutDeployment(s, settings);
+    const announcement = rolloutAnnouncement(s, matrix);
+    const checklist = rolloutChecklist(s, settings, matrix);
+    const markdown = ["# GitHub Copilot managed settings rollout kit", deployment, announcement, checklist].join("\n\n") + "\n";
+    return { deployment, announcement, checklist, markdown, placeholders: [ROLLOUT_DATE, ROLLOUT_CONTACT], docs: ROLLOUT_DOCS };
+  }
+
   // ---------- parse (import) ----------
   function parseSettings(json) {
     const s = defaultState();
@@ -1779,6 +1929,7 @@
     defaultState,
     buildSettings,
     summarizeSettings,
+    rolloutKit,
     parseSettings,
     validate,
     hasOverridable,
