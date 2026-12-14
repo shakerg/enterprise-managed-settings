@@ -60,6 +60,8 @@
   --json-bool: #71717a;
   --json-punc: #a1a1aa;
   --code-bg: #fafafa;
+  --share-bg: color-mix(in srgb, var(--info-soft) 60%, var(--surface));
+  --share-border: color-mix(in srgb, var(--accent) 40%, var(--border));
 
   color-scheme: light;
 }
@@ -97,6 +99,8 @@
     --json-bool: #a1a1aa;
     --json-punc: #71717a;
     --code-bg: #09090b;
+    --share-bg: color-mix(in srgb, var(--info-soft) 80%, var(--surface));
+    --share-border: color-mix(in srgb, var(--accent) 30%, var(--border));
     color-scheme: dark;
   }
 }
@@ -133,6 +137,8 @@
   --json-bool: #a1a1aa;
   --json-punc: #71717a;
   --code-bg: #09090b;
+  --share-bg: color-mix(in srgb, var(--info-soft) 80%, var(--surface));
+  --share-border: color-mix(in srgb, var(--accent) 30%, var(--border));
   color-scheme: dark;
 }
 
@@ -578,3 +584,26 @@ dialog::backdrop { background: rgba(11, 13, 28, 0.55); backdrop-filter: blur(3px
   padding: 3px 6px; border-radius: 99px; color: #fff; background: var(--brand-gradient);
 }
 @media print { .whats-new { display: none; } }
+
+/* Shared configuration notice */
+.share-notice { max-width: 1500px; margin: 0 auto; padding: 24px 24px 0; }
+.share-notice[hidden] { display: none; }
+.share-card {
+  display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap;
+  padding: 14px 16px; border-radius: var(--radius);
+  background: var(--share-bg);
+  border: 1px solid var(--share-border);
+  box-shadow: var(--shadow);
+}
+.share-card.error { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); }
+.share-icon {
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
+  display: grid; place-items: center; color: #fff; background: var(--brand-gradient);
+}
+.share-card.error .share-icon { background: var(--err); color: var(--surface); }
+.share-icon svg { width: 18px; height: 18px; }
+.share-body { flex: 1 1 280px; min-width: 0; }
+.share-title { font-size: var(--fs-sm); font-weight: 700; margin: 0 0 4px; }
+.share-body p { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.share-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media print { .share-notice { display: none; } }

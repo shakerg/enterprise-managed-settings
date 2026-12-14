@@ -33,6 +33,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
         Import
       </button>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="copy-share" title="Copy a link that opens this configuration">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+        Share link
+      </button>
       <button class="btn btn-ghost btn-sm" type="button" data-action="reset" title="Start over with an empty configuration">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         Reset
@@ -41,6 +45,8 @@
     </div>
   </header>
 
+  <div id="share-status" class="sr-only" role="status" aria-live="polite"></div>
+  <section id="share-notice" class="share-notice" aria-label="Shared configuration" hidden></section>
   <div id="whats-new-status" class="sr-only" role="status" aria-live="polite"></div>
   <section id="whats-new" class="whats-new" aria-label="What's new" hidden></section>
 

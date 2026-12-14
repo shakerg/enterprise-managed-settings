@@ -18,6 +18,13 @@ Or open `index.html` locally in a browser (no server or build step needed).
 4. Switch the live preview between generated JSON and a plain-English summary. Copy the summary as Markdown, or review contextual policy notes and validation before downloading or copying the JSON.
 5. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
 
+### Share links
+
+To get a draft reviewed, use **Share link** in the header (or **Copy share link** on the Review step). The link stores the whole configuration, compressed when the browser supports `CompressionStream`, in the URL fragment (`#config=…`), so it's never sent to a server, including GitHub Pages. Opening it shows a **Loaded shared configuration** notice: choose **Keep as my draft** (you're asked before your saved draft is replaced) or **Discard and return to my draft**. Until you keep it, edits to a shared configuration aren't saved. Links longer than 2,000 characters trigger a warning, because some chat, email and ticketing tools truncate them, and invalid or modified links show an error and leave your draft loaded.
+
+> [!WARNING]
+> Share links contain the configuration in plain form. Anyone with the link can read it, so don't share configurations that include secrets such as telemetry `headers`.
+
 Progress, theme (system / light / dark), and dismissed policy notes are saved in `localStorage`. Nothing is uploaded.
 
 ## Structure
