@@ -9,7 +9,9 @@ const URL =
   const res = await fetch(URL);
   if (!res.ok) throw new Error(`Docs request failed: HTTP ${res.status}`);
   const md = (await res.text())
-    .replace(/<svg[\s\S]*?<\/svg>/g, "") // inline octicons are noise
+    // Keep support icons' labels ("Supported"/"Not supported") so client support changes show up in diffs.
+    .replace(/<svg\b[^>]*\baria-label="([^"]+)"[\s\S]*?<\/svg>/g, "$1")
+    .replace(/<svg[\s\S]*?<\/svg>/g, "") // other inline octicons are noise
     .split("\n")
     .map((l) => l.replace(/\s+$/, ""))
     .join("\n")

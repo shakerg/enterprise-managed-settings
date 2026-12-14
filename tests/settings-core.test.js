@@ -504,3 +504,86 @@ test("compareSettings addresses review edge cases", () => {
   }).unknown.map((u) => u.path);
   assert.deepEqual(unknown, ["allowedMcpServers[0]", "allowedMcpServers[1].extra", "strictKnownMarketplaces[0].foo"]);
 });
+
+// ---------- client support ----------
+const cell = (row, client) => row.cells.find((c) => c.client === client);
+const clientOf = (m, id) => m.clients.find((c) => c.client === id);
+
+test("client support data covers the reference table's six clients", () => {
+  assert.deepEqual(EMS.SUPPORT_CLIENTS.map((c) => c.id), ["cli", "vscode", "app", "cloudSandbox", "cloudActions", "jetbrains"]);
+  EMS.CLIENT_SUPPORT.forEach((e) => {
+    assert.match(e.support, /^[YPN?]{6}$/, `${e.key} support flags`);
+    Object.keys(Object.assign({}, e.min, e.notes)).forEach((id) =>
+      assert.ok(EMS.SUPPORT_CLIENTS.some((c) => c.id === id), `${e.key} references unknown client ${id}`)
+    );
+  });
+  const fusion = EMS.clientSupport("fusionTier");
+  assert.deepEqual(fusion.cells.map((c) => c.min), ["1.0.104-3", "1.144.0", "1.1.33-4", "", "", "1.21.0"]);
+  assert.equal(EMS.clientSupport("permissions.disableBypassPermissionsMode").limited, false);
+  assert.equal(EMS.clientSupport("permissions.deny").limited, true, "Agent Host only in VS Code");
+  assert.equal(EMS.clientSupport("nope"), null);
+});
+
+test("compareVersions orders dotted versions with build suffixes", () => {
+  assert.equal(EMS.compareVersions("1.0.104-3", "1.0.93"), 1);
+  assert.equal(EMS.compareVersions("1.0.87-0", "1.0.93"), -1);
+  assert.equal(EMS.compareVersions("1.141.0", "1.141.0"), 0);
+  assert.equal(EMS.compareVersions("1.1.33-4", "1.1.33"), 1);
+});
+
+test("support matrix is empty for an empty configuration", () => {
+  const m = EMS.supportMatrix({});
+  assert.deepEqual(m.rows, []);
+  assert.ok(m.clients.every((c) => !c.minVersion && !c.unsupported.length));
+});
+
+test("support matrix lists only managed settings and their minimum versions", () => {
+  const m = EMS.supportMatrix({ model: { overridable: "auto" }, autoTier: "balance", permissions: { disableBypassPermissionsMode: "disable" } });
+  assert.deepEqual(m.rows.map((r) => r.key), ["permissions.disableBypassPermissionsMode", "model", "autoTier"]);
+  assert.equal(clientOf(m, "cli").minVersion, "1.0.87-0");
+  assert.equal(clientOf(m, "vscode").minVersion, "1.140.0");
+  assert.equal(clientOf(m, "app").minVersion, "");
+  assert.deepEqual(clientOf(m, "app").unsupported, ["autoTier"]);
+  assert.deepEqual(clientOf(m, "jetbrains").unsupported, ["model", "autoTier"]);
+  assert.deepEqual(clientOf(m, "cloudSandbox").partial, ["model"]);
+});
+
+test("support matrix takes the highest minimum version across settings", () => {
+  const m = EMS.supportMatrix({ sandbox: { overridable: { enabled: true } }, fusionTier: "high", autoTier: "balance" });
+  assert.equal(clientOf(m, "cli").minVersion, "1.0.104-3");
+  assert.equal(clientOf(m, "cli").minVersionKey, "fusionTier");
+  assert.equal(clientOf(m, "vscode").minVersion, "1.144.0");
+  assert.equal(clientOf(m, "app").minVersion, "1.1.33-4");
+  assert.equal(clientOf(m, "jetbrains").minVersion, "1.21.0");
+  assert.deepEqual(clientOf(m, "jetbrains").unsupported, ["autoTier", "sandbox"]);
+  assert.equal(cell(m.rows.find((r) => r.key === "sandbox"), "vscode").status, "partial");
+});
+
+test("support matrix flags nested and conditional keys from the docs example", () => {
+  const m = EMS.supportMatrix(DOCS_EXAMPLE);
+  const keys = m.rows.map((r) => r.key);
+  assert.ok(keys.includes("communication.support.url"));
+  assert.ok(keys.includes("telemetry.capture"), "fine-grained capture classes are set");
+  assert.ok(!keys.includes("fusionTier"));
+  assert.deepEqual(clientOf(m, "vscode").partial, ["permissions.deny", "permissions.ask", "permissions.allow", "telemetry.capture", "sandbox"]);
+  assert.ok(clientOf(m, "vscode").unsupported.includes("features.computerUse"));
+  const identityOnly = EMS.supportMatrix({ telemetry: { capture: { identity: true } } });
+  assert.deepEqual(identityOnly.rows.map((r) => r.key), ["telemetry", "telemetry.capture.identity"]);
+  assert.deepEqual(clientOf(identityOnly, "vscode").partial, [], "VS Code's local agent supports capture.identity");
+  assert.deepEqual(clientOf(identityOnly, "jetbrains").unsupported, ["telemetry.capture.identity"]);
+  const headers = EMS.supportMatrix({ telemetry: { headersProvider: false } });
+  assert.deepEqual(clientOf(headers, "vscode").unsupported, ["telemetry.headersProvider"]);
+  assert.deepEqual(clientOf(headers, "cli").unsupported, []);
+  const ca = EMS.supportMatrix({ sandbox: { userPolicy: { network: { extraCaCertificates: ["/etc/ca.pem"] } } } });
+  assert.deepEqual(ca.rows.map((r) => r.key), ["sandbox", "sandbox.userPolicy.network.extraCaCertificates"]);
+  assert.ok(clientOf(ca, "app").unsupported.includes("sandbox.userPolicy.network.extraCaCertificates"));
+});
+
+test("strictPluginOnlyCustomization is partial in VS Code and undocumented outside local clients", () => {
+  const m = EMS.supportMatrix({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  const row = m.rows[0];
+  assert.equal(row.key, "strictPluginOnlyCustomization");
+  assert.equal(cell(row, "vscode").status, "partial");
+  assert.equal(cell(row, "cli").status, "supported");
+  assert.deepEqual(clientOf(m, "jetbrains").unknown, ["strictPluginOnlyCustomization"]);
+});

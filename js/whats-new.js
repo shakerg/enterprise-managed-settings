@@ -14,6 +14,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "See which clients and versions support your settings",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Configure extra CA certificates for Copilot CLI sandbox networking",
     "step": "sandbox",
     "key": "sandbox"
