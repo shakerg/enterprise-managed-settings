@@ -1032,8 +1032,16 @@
   // Labels, restriction direction and impact notes, keyed by dotted path ("*" matches any one key).
   const DIFF_RULES = {
     model: { label: "Default model" },
-    fusionTier: { label: "Fusion effort tier" },
-    autoTier: { label: "Auto routing tier" },
+    fusionTier: {
+      label: "Fusion effort tier",
+      rank: (v) => (v === undefined || v === "unmanaged" ? 0 : 1),
+      ...both("The Fusion effort tier is now locked against user and repository overrides.", "Users and repositories can choose the Fusion effort tier again."),
+    },
+    autoTier: {
+      label: "Auto routing tier",
+      // The reference orders tiers from most to least restrictive: efficiency, balance, intelligence, unmanaged.
+      rank: (v) => ({ efficiency: 3, balance: 2, intelligence: 1 })[v] || 0,
+    },
     "permissions.disableBypassPermissionsMode": { label: "Bypass (allow-all) mode", rank: rankPresent, ...both("Bypass mode is now blocked.", "Bypass mode is no longer blocked.") },
     "permissions.disableAssistedPermissionsMode": { label: "Assisted permissions mode", rank: rankTrue, ...both("Assisted permissions mode is now blocked.", "Assisted permissions mode is no longer blocked.") },
     "permissions.defaultMode": { label: "Default permission mode" },
@@ -1159,7 +1167,17 @@
     return DIFF_SECTIONS.find((s) => s.keys.includes(path[0])) || DIFF_OTHER;
   }
 
+  // Hides header values (telemetry and marketplace sources can carry credentials) in displayed values.
+  function redactHeaders(v) {
+    if (Array.isArray(v)) return v.map(redactHeaders);
+    if (!isObj(v)) return v;
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, k === "headers" && isObj(x) ? Object.fromEntries(Object.keys(x).map((h) => [h, "(hidden)"])) : redactHeaders(x)])
+    );
+  }
+
   function describeItem(v) {
+    v = redactHeaders(v);
     if (isObj(v) && Array.isArray(v.serverCommand)) return `serverCommand: ${formatCommand(v.serverCommand)}`;
     if (isObj(v) && Object.keys(v).length === 1 && typeof v[Object.keys(v)[0]] !== "object") return `${Object.keys(v)[0]}: ${v[Object.keys(v)[0]]}`;
     if (isObj(v) || Array.isArray(v)) return JSON.stringify(JSON.parse(canonical(v)));
@@ -1168,6 +1186,7 @@
 
   function describeValue(v) {
     if (v === undefined) return null;
+    v = redactHeaders(v);
     if (Array.isArray(v)) return v.length ? v.map(describeItem).join(", ") : "[] (empty list)";
     if (isObj(v)) return Object.keys(v).length ? JSON.stringify(JSON.parse(canonical(v))) : "{} (empty)";
     return typeof v === "string" ? v : JSON.stringify(v);
@@ -1221,16 +1240,35 @@
 
   // Keys the builder drops on a parse/build round trip, so new settings in settings-core are recognized automatically.
   function unrecognizedKeys(raw) {
-    let built;
-    try {
-      built = buildSettings(parseSettings(raw));
-    } catch (err) {
-      return [];
-    }
+    const roundTrip = (src) => {
+      try {
+        return buildSettings(parseSettings(src));
+      } catch (err) {
+        return null;
+      }
+    };
+    const built = roundTrip(raw);
+    if (!built) return [];
     const out = [];
-    const walk = (r, b, path) => {
+    // rawPath locates values (including "overridable" wrappers); shown is the path reported to users.
+    const walk = (r, b, rawPath, shown) => {
+      if (Array.isArray(r)) {
+        r.forEach((entry, i) => {
+          if (!isObj(entry)) return;
+          const label = `${shown.join(".")}[${i}]`;
+          // Rebuild with only this entry so dropped entries don't shift the comparison.
+          const copy = JSON.parse(JSON.stringify(raw));
+          const parent = rawPath.length > 1 ? getAt(copy, rawPath.slice(0, -1)) : copy;
+          parent[rawPath[rawPath.length - 1]] = [entry];
+          const rebuilt = getAt(roundTrip(copy), rawPath);
+          if (!Array.isArray(rebuilt) || !rebuilt.length) out.push(label);
+          else walk(entry, rebuilt[0], null, [label]);
+        });
+        return;
+      }
       Object.keys(r).forEach((k) => {
-        const p = path.concat(k);
+        const unwrapped = k === "overridable" && DIFF_WRAPPABLE.includes(shown.join("."));
+        const p = unwrapped ? shown : shown.concat(k);
         const dotted = p.join(".");
         if (DIFF_KNOWN_DROPPED.includes(dotted)) return;
         const rv = r[k];
@@ -1238,10 +1276,12 @@
           if (!(isObj(rv) && !Object.keys(rv).length)) out.push(dotted);
           return;
         }
-        if (isObj(rv) && isObj(b[k])) walk(rv, b[k], p);
+        const next = rawPath && rawPath.concat(k);
+        if (isObj(rv) && isObj(b[k])) walk(rv, b[k], next, p);
+        else if (Array.isArray(rv) && Array.isArray(b[k]) && next) walk(rv, b[k], next, p);
       });
     };
-    walk(raw, built, []);
+    walk(raw, built, [], []);
     return out;
   }
 
@@ -1294,6 +1334,10 @@
       const bv = bFlat.has(id) ? bFlat.get(id).value : undefined;
       const av = aFlat.has(id) ? aFlat.get(id).value : undefined;
       if (canonical(bv) === canonical(av)) return;
+      // An empty section on one side and a populated one on the other is reported through its children.
+      const isEmptyObj = (v) => isObj(v) && !Object.keys(v).length;
+      const populates = (flat) => [...flat.keys()].some((other) => other !== id && other.startsWith(id.slice(0, -1) + ","));
+      if ((isEmptyObj(bv) && av === undefined && populates(aFlat)) || (isEmptyObj(av) && bv === undefined && populates(bFlat))) return;
       const rule = diffRule(path) || {};
       const label = diffLabel(path);
       const last = path[path.length - 1];
@@ -1305,8 +1349,8 @@
         const aItems = Array.isArray(av) ? av : [];
         const bKeys = bItems.map(canonical);
         const aKeys = aItems.map(canonical);
-        const added = aItems.filter((v, i) => !bKeys.includes(aKeys[i])).map(describeItem);
-        const removed = bItems.filter((v, i) => !aKeys.includes(bKeys[i])).map(describeItem);
+        let added = aItems.filter((v, i) => !bKeys.includes(aKeys[i])).map(describeItem);
+        let removed = bItems.filter((v, i) => !aKeys.includes(bKeys[i])).map(describeItem);
         const list = rule.list || { add: N, remove: N };
         const join = (items) => items.join(", ");
         const base = { before: show(bv), after: show(av) };
@@ -1321,7 +1365,15 @@
           return push(path, kind, effect, impact, { ...base, removed });
         }
         if (!Array.isArray(bv) || !Array.isArray(av)) return push(path, kind, N, `${label} changes from ${show(bv)} to ${show(av)}.`, base);
-        if (!added.length && !removed.length) return push(path, kind, N, `${label} has the same items with different duplicates.`, base);
+        if (!added.length && !removed.length) return;
+        // Entries that differ only in hidden header values look identical once redacted.
+        const rotated = added.filter((d) => removed.includes(d));
+        if (rotated.length) {
+          added = added.filter((d) => !rotated.includes(d));
+          removed = removed.filter((d) => !rotated.includes(d));
+          push(path, kind, N, `${label}: header values changed for ${join(rotated)}.`, base);
+          if (!added.length && !removed.length) return;
+        }
         const addText = added.length ? (rule.added ? rule.added(join(added)) : `Added to ${label}: ${join(added)}.`) : "";
         const removeText = removed.length ? (rule.removed ? rule.removed(join(removed)) : `Removed from ${label}: ${join(removed)}.`) : "";
         if (added.length && removed.length && list.add !== list.remove) {

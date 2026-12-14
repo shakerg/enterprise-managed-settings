@@ -430,3 +430,25 @@ test("compareSettings treats strictPluginOnlyCustomization booleans as category 
   assert.deepEqual([r.changes[0].section, r.changes[0].effect, r.changes[0].added], ["Plugins", "tightened", ["agents", "hooks", "mcp", "extensions"]]);
   assert.equal(EMS.compareSettings({ strictPluginOnlyCustomization: true }, { strictPluginOnlyCustomization: false }).changes[0].effect, "loosened");
 });
+
+test("compareSettings addresses review edge cases", () => {
+  const order = EMS.compareSettings({ permissions: { deny: ["Read(a)", "Read(b)"] } }, { permissions: { deny: ["Read(b)", "Read(a)", "Read(a)"] } });
+  assert.deepEqual(order.changes, [], "order-only and duplicate-only list edits are ignored");
+
+  const empty = EMS.compareSettings({ sandbox: {} }, { sandbox: { enabled: true } });
+  assert.deepEqual(empty.changes.map((c) => [c.label, c.kind]), [["Sandboxing", "added"]]);
+
+  const tier = EMS.compareSettings({ autoTier: "unmanaged", fusionTier: "high" }, { autoTier: "efficiency", fusionTier: "unmanaged" });
+  assert.deepEqual(tier.changes.map((c) => [c.path, c.effect]), [["autoTier", "tightened"], ["fusionTier", "loosened"]]);
+
+  const src = (token) => ({ strictKnownMarketplaces: [{ source: "url", url: "https://plugins.example.com", headers: { Authorization: token } }] });
+  const rotated = EMS.compareSettings(src("Bearer old"), src("Bearer new"));
+  assert.deepEqual(rotated.changes.map((c) => c.effect), ["neutral"]);
+  assert.doesNotMatch(EMS.compareMarkdown(rotated) + JSON.stringify(rotated), /Bearer/);
+
+  const unknown = EMS.compareSettings({}, {
+    allowedMcpServers: [{ serverUlr: "https://a.example.com" }, { serverUrl: "https://b.example.com", extra: 1 }],
+    strictKnownMarketplaces: { overridable: [{ source: "github", repo: "o/r", foo: 1 }] },
+  }).unknown.map((u) => u.path);
+  assert.deepEqual(unknown, ["allowedMcpServers[0]", "allowedMcpServers[1].extra", "strictKnownMarketplaces[0].foo"]);
+});
