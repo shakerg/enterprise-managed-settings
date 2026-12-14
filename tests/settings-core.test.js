@@ -366,5 +366,11 @@ test("invalid or tampered share links fail with clear errors", async () => {
   await assert.rejects(EMS.decodeShare("z.AAAAAAAAAAAA"), /incomplete or has been modified/);
   await assert.rejects(EMS.decodeShare(plain.slice(0, -10)), /incomplete or has been modified/);
   await assert.rejects(EMS.decodeShare(await EMS.encodeShare([1, 2])), /isn't a JSON object/);
-  await assert.rejects(EMS.decodeShare(await EMS.encodeShare({ pad: "x".repeat(2 * 1024 * 1024) })), /too large/);
+  const huge = JSON.stringify({ pad: "x".repeat(2 * 1024 * 1024) });
+  await assert.rejects(EMS.encodeShare(huge), /too large to share/);
+  const b64url = (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const raw = new TextEncoder().encode(huge);
+  const deflated = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  await assert.rejects(EMS.decodeShare("j." + b64url(raw)), /too large/);
+  await assert.rejects(EMS.decodeShare("z." + b64url(deflated)), /too large/);
 });

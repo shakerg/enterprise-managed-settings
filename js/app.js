@@ -1339,7 +1339,7 @@
     try {
       url = EMS.shareUrl(location.href, await EMS.encodeShare(EMS.buildSettings(state)));
     } catch (e) {
-      toast("Couldn't create a share link");
+      toast(`Couldn't create a share link. ${e.message || ""}`.trim(), 5000);
       return;
     }
     if (url.length > EMS.SHARE_WARN_LENGTH) {
@@ -1353,21 +1353,37 @@
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
   }
 
+  // Bumped on every load, keep and discard so a slower, older decode can't apply after newer actions.
+  let shareLoadGen = 0;
+
   async function loadSharedFromHash() {
-    const token = EMS.shareTokenFromHash(location.hash);
+    const hash = location.hash;
+    const token = EMS.shareTokenFromHash(hash);
     if (token == null) return;
+    const gen = ++shareLoadGen;
+    let next, error;
     try {
-      const next = EMS.parseSettings(await EMS.decodeShare(token));
-      state = next; modelCustom = false;
-      viewingShared = true;
-      shareNotice = { kind: "loaded" };
-      renderShareNotice();
-      goto(STEPS.length - 1);
+      next = EMS.parseSettings(await EMS.decodeShare(token));
     } catch (e) {
-      clearShareHash();
-      shareNotice = { kind: "error", message: e.message || String(e) };
-      renderShareNotice();
+      error = e;
     }
+    if (gen !== shareLoadGen || location.hash !== hash) return;
+    if (error) {
+      clearShareHash();
+      if (viewingShared) {
+        viewingShared = false;
+        state = loadState(); modelCustom = false;
+        render();
+      }
+      shareNotice = { kind: "error", message: error.message || String(error) };
+      renderShareNotice();
+      return;
+    }
+    state = next; modelCustom = false;
+    viewingShared = true;
+    shareNotice = { kind: "loaded" };
+    renderShareNotice();
+    goto(STEPS.length - 1);
   }
 
   function keepShared() {
@@ -1377,6 +1393,7 @@
       try { savedEmpty = !Object.keys(EMS.buildSettings(deepMerge(EMS.defaultState(), JSON.parse(saved)))).length; } catch (e) { savedEmpty = true; }
     }
     if (!savedEmpty && !confirm("Replace your saved draft with the shared configuration?")) return;
+    shareLoadGen++;
     viewingShared = false;
     shareNotice = null;
     clearShareHash();
@@ -1387,6 +1404,7 @@
   }
 
   function discardShared() {
+    shareLoadGen++;
     viewingShared = false;
     shareNotice = null;
     clearShareHash();

@@ -948,6 +948,7 @@
   async function encodeShare(settings, opts) {
     const json = typeof settings === "string" ? JSON.stringify(JSON.parse(settings)) : JSON.stringify(settings);
     const bytes = new TextEncoder().encode(json);
+    if (bytes.length > SHARE_MAX_BYTES) throw new Error("The configuration is too large to share.");
     const compress = !(opts && opts.compress === false) && typeof CompressionStream === "function";
     if (compress) {
       try {
