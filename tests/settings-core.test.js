@@ -330,3 +330,41 @@ test("js/whats-new.js entries are valid", () => {
   assert.deepEqual(EMS.validateWhatsNew(entries), []);
   assert.deepEqual(EMS.validateWhatsNew([{ date: "10/27/2026", type: "news" }]).length, 3);
 });
+
+test("share links round-trip compressed and plain configurations", async () => {
+  const big = { ...DOCS_EXAMPLE, permissions: { ...DOCS_EXAMPLE.permissions, deny: Array.from({ length: 200 }, (_, i) => `Shell(rm -rf /tmp/${i}/*)`) } };
+  for (const settings of [DOCS_EXAMPLE, {}, { model: "auto", communication: { support: { url: "https://example.com/ü?a=1&b=2#x" } } }, big]) {
+    for (const compress of [true, false]) {
+      const token = await EMS.encodeShare(settings, { compress });
+      assert.match(token, compress ? /^z\.[A-Za-z0-9_-]+$/ : /^j\.[A-Za-z0-9_-]*$/);
+      assert.deepEqual(await EMS.decodeShare(token), settings);
+      const url = EMS.shareUrl("https://example.com/app/?x=1#old", token);
+      assert.equal(EMS.shareTokenFromHash(url.slice(url.indexOf("#"))), token);
+    }
+  }
+  const state = EMS.parseSettings(DOCS_EXAMPLE);
+  const restored = EMS.parseSettings(await EMS.decodeShare(await EMS.encodeShare(EMS.buildSettings(state))));
+  assert.deepEqual(EMS.buildSettings(restored), EMS.buildSettings(state));
+  const plain = await EMS.encodeShare(big, { compress: false });
+  const packed = await EMS.encodeShare(big);
+  assert.ok(packed.length < plain.length / 2, "compression shrinks repetitive configurations");
+});
+
+test("share link hashes without a config are ignored", () => {
+  assert.equal(EMS.shareTokenFromHash(""), null);
+  assert.equal(EMS.shareTokenFromHash("#main"), null);
+  assert.equal(EMS.shareTokenFromHash("#a=1&config=j.e30"), "j.e30");
+});
+
+test("invalid or tampered share links fail with clear errors", async () => {
+  const token = await EMS.encodeShare(DOCS_EXAMPLE);
+  const plain = await EMS.encodeShare(DOCS_EXAMPLE, { compress: false });
+  await assert.rejects(EMS.decodeShare(""), /doesn't contain/);
+  await assert.rejects(EMS.decodeShare("x.abc"), /doesn't contain/);
+  await assert.rejects(EMS.decodeShare("j.@@@"), /base64url/);
+  await assert.rejects(EMS.decodeShare(token.slice(0, token.length - 20)), /incomplete or has been modified/);
+  await assert.rejects(EMS.decodeShare("z.AAAAAAAAAAAA"), /incomplete or has been modified/);
+  await assert.rejects(EMS.decodeShare(plain.slice(0, -10)), /incomplete or has been modified/);
+  await assert.rejects(EMS.decodeShare(await EMS.encodeShare([1, 2])), /isn't a JSON object/);
+  await assert.rejects(EMS.decodeShare(await EMS.encodeShare({ pad: "x".repeat(2 * 1024 * 1024) })), /too large/);
+});

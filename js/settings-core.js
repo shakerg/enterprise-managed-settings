@@ -899,6 +899,109 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ share links
+  // A share link carries managed-settings.json in the URL fragment as `#config=<token>`, so it's
+  // never sent to a server. Tokens are "z." + base64url(deflate-raw(json)) when CompressionStream
+  // is available, or "j." + base64url(utf-8 json) otherwise.
+  const SHARE_PARAM = "config";
+  const SHARE_WARN_LENGTH = 2000;
+  const SHARE_MAX_BYTES = 1024 * 1024;
+
+  function bytesToBase64Url(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToBytes(str) {
+    if (!/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) throw new Error("The link contains characters that aren't valid base64url.");
+    const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function readCapped(stream) {
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > SHARE_MAX_BYTES) {
+        reader.cancel().catch(() => {});
+        throw new Error("The shared configuration is too large to open.");
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let off = 0;
+    chunks.forEach((c) => { out.set(c, off); off += c.length; });
+    return out;
+  }
+
+  const pipeBytes = (bytes, transform) => readCapped(new Blob([bytes]).stream().pipeThrough(transform));
+
+  // Encodes a managed-settings object (or JSON string) into a share-link token.
+  async function encodeShare(settings, opts) {
+    const json = typeof settings === "string" ? JSON.stringify(JSON.parse(settings)) : JSON.stringify(settings);
+    const bytes = new TextEncoder().encode(json);
+    const compress = !(opts && opts.compress === false) && typeof CompressionStream === "function";
+    if (compress) {
+      try {
+        return "z." + bytesToBase64Url(await pipeBytes(bytes, new CompressionStream("deflate-raw")));
+      } catch (e) { /* fall back to plain encoding */ }
+    }
+    return "j." + bytesToBase64Url(bytes);
+  }
+
+  // Decodes a share-link token into a managed-settings object. Throws an Error with a
+  // user-facing message when the token is malformed, truncated or tampered with.
+  async function decodeShare(token) {
+    const m = /^([zj])\.(.*)$/s.exec(String(token || "").trim());
+    if (!m || !m[2]) throw new Error("The link doesn't contain a shared configuration.");
+    let bytes = base64UrlToBytes(m[2]);
+    if (m[1] === "z") {
+      if (typeof DecompressionStream !== "function") throw new Error("This browser can't open compressed share links.");
+      try {
+        bytes = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
+      } catch (e) {
+        if (/too large/.test(e.message)) throw e;
+        throw new Error("The link is incomplete or has been modified.");
+      }
+    } else if (bytes.length > SHARE_MAX_BYTES) {
+      throw new Error("The shared configuration is too large to open.");
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch (e) {
+      throw new Error("The link is incomplete or has been modified.");
+    }
+    if (!isObj(parsed)) throw new Error("The shared configuration isn't a JSON object.");
+    return parsed;
+  }
+
+  // Returns the share token from a URL hash such as "#config=z.abc", or null when there's none.
+  function shareTokenFromHash(hash) {
+    const h = String(hash || "").replace(/^#/, "");
+    if (!h) return null;
+    for (const part of h.split("&")) {
+      const i = part.indexOf("=");
+      if (i > 0 && part.slice(0, i) === SHARE_PARAM) {
+        try { return decodeURIComponent(part.slice(i + 1)); } catch (e) { return part.slice(i + 1); }
+      }
+    }
+    return null;
+  }
+
+  // Builds the full share URL from the current page URL (any existing fragment is replaced).
+  function shareUrl(baseHref, token) {
+    return String(baseHref).split("#")[0] + "#" + SHARE_PARAM + "=" + token;
+  }
+
   // ---------------------------------------------------------------- what's new
   const WHATS_NEW_TYPES = ["setting", "model", "fix"];
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -963,6 +1066,12 @@
     parseSource,
     modelIdFromName,
     parseModelsDoc,
+    SHARE_PARAM,
+    SHARE_WARN_LENGTH,
+    encodeShare,
+    decodeShare,
+    shareTokenFromHash,
+    shareUrl,
     WHATS_NEW_TYPES,
     whatsNewId,
     unseenEntries,

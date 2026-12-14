@@ -18,9 +18,14 @@
   <script>
     // Minimal browser shims for node:test and node:assert/strict.
     const results = [];
+    const pending = [];
     window.test = (name, fn) => {
-      try { fn(); results.push({ name, ok: true }); }
-      catch (e) { results.push({ name, ok: false, err: e.message }); }
+      const i = results.push({ name, ok: true }) - 1;
+      const fail = (e) => { results[i] = { name, ok: false, err: e.message }; };
+      try {
+        const r = fn();
+        if (r && typeof r.then === "function") pending.push(r.then(() => {}, fail));
+      } catch (e) { fail(e); }
     };
     const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x)
       ? Object.keys(x).sort().reduce((o, key) => ((o[key] = x[key]), o), {}) : x));
@@ -29,6 +34,13 @@
       ok: (v, m) => { if (!v) throw new Error(m || "expected truthy"); },
       match: (v, re, m) => { if (!re.test(v)) throw new Error(m || `${v} does not match ${re}`); },
       doesNotMatch: (v, re, m) => { if (re.test(v)) throw new Error(m || `${v} matches ${re}`); },
+      rejects: async (p, re, m) => {
+        try { await (typeof p === "function" ? p() : p); } catch (e) {
+          if (re instanceof RegExp && !re.test(e.message)) throw new Error(m || `${e.message} does not match ${re}`);
+          return;
+        }
+        throw new Error(m || "expected rejection");
+      },
       deepEqual: (a, b, m) => {
         if (canon(a) !== canon(b)) throw new Error((m ? m + ": " : "") + `\nactual:   ${canon(a)}\nexpected: ${canon(b)}`);
       },
@@ -36,6 +48,7 @@
   </script>
   <script src="settings-core.test.js"></script>
   <script>
+    Promise.all(pending).then(() => {
     const out = document.getElementById("out");
     results.forEach((r) => {
       const li = document.createElement("li");
@@ -46,6 +59,7 @@
     const failed = results.filter((r) => !r.ok).length;
     document.getElementById("summary").textContent = `${results.length - failed}/${results.length} passed`;
     window.__testResults = { total: results.length, failed, results };
+    });
   </script>
 </body>
 </html>

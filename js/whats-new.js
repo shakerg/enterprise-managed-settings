@@ -8,6 +8,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Share a draft configuration with a link",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Set the default Fusion effort tier",
     "step": "model",
     "key": "fusionTier"
