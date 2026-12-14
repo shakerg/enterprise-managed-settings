@@ -13,8 +13,10 @@ Or open `index.html` locally in a browser (no server or build step needed).
 2. Step through Models (including the Fusion effort tier), Permissions, Features & access (including computer and browser use controls and an optional organization help page for Copilot CLI), Plugins (including restrictions on standalone customization sources), MCP servers, Sandbox, and Telemetry. Turn on **Manage** where available; unmanaged settings are omitted, while the help page is included when populated.
    The **Default model** pick list is loaded live from the [Supported AI models](https://docs.github.com/en/copilot/reference/ai-models/supported-models) docs page (cached for 24 hours, with a bundled snapshot in `js/models-snapshot.js` as an offline fallback). A custom model ID can also be entered.
    Network host allow/block rules are not supported in server-managed `managed-settings.json`; configure those through Copilot CLI user or device-managed settings. Server-managed network policies can also add Copilot CLI CA certificate paths.
-3. Switch the live preview between generated JSON and a plain-English summary. Copy the summary as Markdown, or review contextual policy notes and validation before downloading or copying the JSON.
-4. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
+   Each setting shows which clients apply it (Copilot CLI, VS Code, the Copilot app, Copilot in the cloud on sandboxes or GitHub Actions, and JetBrains IDEs), with minimum versions. Settings that some core clients ignore, apply only partially (for example, VS Code Agent Host sessions only) or need a minimum version get a **Limited client support** chip that links to the matrix.
+3. On **Review & export**, the **Client support** matrix lists only the settings you manage, shows Supported, Partial or Not supported per client with notes, and summarizes the minimum version each client needs for the full configuration.
+4. Switch the live preview between generated JSON and a plain-English summary. Copy the summary as Markdown, or review contextual policy notes and validation before downloading or copying the JSON.
+5. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
 
 Progress, theme (system / light / dark), and dismissed policy notes are saved in `localStorage`. Nothing is uploaded.
 
@@ -24,7 +26,7 @@ Progress, theme (system / light / dark), and dismissed policy notes are saved in
 | --- | --- |
 | `index.html` | App shell |
 | `css/styles.css` | Design tokens (black/charcoal palette, light & dark themes) and components |
-| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing |
+| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing, client support data (`CLIENT_SUPPORT`) and matrix (`supportMatrix`) |
 | `js/models-snapshot.js` | Offline fallback list of supported models |
 | `js/whats-new.js` | Changelog behind the "What's new" banner and "New" badges |
 | `js/app.js` | Wizard UI |
@@ -42,7 +44,7 @@ Two scheduled GitHub Actions workflows run daily:
 | Workflow | What it does |
 | --- | --- |
 | [`update-models.yml`](.github/workflows/update-models.yml) | Regenerates `js/models-snapshot.js` from the Supported AI models docs page, commits it if the list changed, adds a "What's new" entry, and redeploys Pages. |
-| [`docs-watch.yml`](.github/workflows/docs-watch.yml) | Compares the managed settings reference with `docs-baseline/enterprise-managed-settings.md`. When it changes, opens a `docs-change` issue with the diff and assigns it to the Copilot coding agent, which opens a PR. |
+| [`docs-watch.yml`](.github/workflows/docs-watch.yml) | Compares the managed settings reference with `docs-baseline/enterprise-managed-settings.md`. When it changes, opens a `docs-change` issue with the diff and assigns it to the Copilot coding agent, which opens a PR. The baseline keeps the client support table's Supported/Not supported labels, so support changes appear in the diff and the issue asks Copilot to update `CLIENT_SUPPORT`. |
 
 Both can also be run manually from the **Actions** tab.
 

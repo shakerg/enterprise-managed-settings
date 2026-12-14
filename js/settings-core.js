@@ -61,6 +61,153 @@
     return POLICY_GUIDANCE.filter((policy) => policy.settings.some((key) => Object.prototype.hasOwnProperty.call(settings || {}, key)));
   }
 
+  // ---------- client support ----------
+  // Columns of the reference's "Client support by key" table.
+  const SUPPORT_CLIENTS = [
+    { id: "cli", name: "Copilot CLI", short: "CLI" },
+    { id: "vscode", name: "VS Code", short: "VS Code" },
+    { id: "app", name: "GitHub Copilot app", short: "Copilot app" },
+    { id: "cloudSandbox", name: "Copilot in the cloud (sandbox)", short: "Cloud sandbox" },
+    { id: "cloudActions", name: "Copilot in the cloud (GitHub Actions)", short: "Cloud Actions" },
+    { id: "jetbrains", name: "JetBrains IDEs", short: "JetBrains" },
+  ];
+  // The clients most admins roll out to; a key is "limited" when any of these lacks full support.
+  const CORE_CLIENTS = ["cli", "vscode", "app"];
+  const AGENT_HOST_ONLY = "Applies only to VS Code sessions that use Agent Host.";
+
+  // Single source of truth for client support, from the "Client support by key" table,
+  // its footnotes (minimum versions) and per-key prose (partial support).
+  // `support` flags follow SUPPORT_CLIENTS order: Y supported, P partial, N not supported, ? not documented.
+  // `paths` are JSON paths in managed-settings.json; the key is in use when any path is present (defaults to `key`).
+  const CLIENT_SUPPORT = [
+    { key: "permissions.disableBypassPermissionsMode", support: "YYYYNY" },
+    { key: "permissions.disableAssistedPermissionsMode", support: "YYYYNN" },
+    { key: "permissions.defaultMode", support: "YYYNNN" },
+    { key: "permissions.deny", support: "YPYYNN", notes: { vscode: AGENT_HOST_ONLY } },
+    { key: "permissions.ask", support: "YPYYNN", notes: { vscode: AGENT_HOST_ONLY } },
+    { key: "permissions.allow", support: "YPYYNN", notes: { vscode: AGENT_HOST_ONLY } },
+    { key: "features.computerUse", support: "YNYNNN" },
+    { key: "features.browserUse", support: "YYYNNY" },
+    {
+      key: "model",
+      support: "YYYPYN",
+      notes: { cloudSandbox: "Only for cloud sessions started from the GitHub website, Copilot CLI, or VS Code." },
+    },
+    {
+      key: "fusionTier",
+      support: "YYYNNY",
+      min: { cli: "1.0.104-3", vscode: "1.144.0", app: "1.1.33-4", jetbrains: "1.21.0" },
+      notes: { jetbrains: "Minimum is the GitHub Copilot plugin version." },
+    },
+    { key: "autoTier", support: "YYNNNN", min: { cli: "1.0.87-0", vscode: "1.140.0" } },
+    { key: "communication.support.url", support: "YNNNNN" },
+    { key: "enabledPlugins", support: "YYYNYY" },
+    { key: "extraKnownMarketplaces", support: "YYYNYY" },
+    { key: "strictKnownMarketplaces", support: "YYYNYY" },
+    {
+      key: "strictPluginOnlyCustomization",
+      support: "YPY???",
+      notes: { vscode: AGENT_HOST_ONLY },
+    },
+    { key: "telemetry", support: "YYYNNY" },
+    {
+      key: "telemetry.capture.identity",
+      support: "YYYNNN",
+      notes: { jetbrains: "Capture controls are supported only in Copilot CLI, the Copilot app and VS Code." },
+    },
+    {
+      key: "telemetry.capture",
+      label: "telemetry.capture (fine-grained)",
+      paths: ["prompts", "responses", "toolArguments", "toolOutput", "policyDetail"].map((k) => `telemetry.capture.${k}`),
+      support: "YPYNNN",
+      notes: {
+        vscode: "Agent Host sessions only. VS Code's local agent supports only capture.identity and the legacy captureContent.",
+        jetbrains: "Fine-grained capture is supported only in Copilot CLI, the Copilot app and VS Code Agent Host.",
+      },
+    },
+    { key: "telemetry.headersProvider", support: "YNNNNN" },
+    { key: "remoteControl", support: "YYYNNN" },
+    { key: "forceRemoteSettingsRefresh", support: "YYYNNN" },
+    { key: "allowedMcpServers", support: "YYYYNY" },
+    { key: "deniedMcpServers", support: "YYYYNY" },
+    {
+      key: "sandbox",
+      support: "YPYNNN",
+      min: { cli: "1.0.93", vscode: "1.141.0", app: "1.1.26" },
+      notes: {
+        cli: "Older clients are blocked.",
+        vscode: "Applies only to Agent Host sessions using its built-in sandbox. Older clients are blocked.",
+        app: "Older clients are blocked.",
+      },
+    },
+    {
+      key: "sandbox.userPolicy.network.extraCaCertificates",
+      support: "YNNNNN",
+      min: { cli: "1.0.93" },
+      notes: { cli: "Paths must exist on every device where the policy applies." },
+    },
+  ];
+
+  const SUPPORT_STATUS = { Y: "supported", P: "partial", N: "unsupported", "?": "unknown" };
+
+  // Normalized support for one key: { key, label, paths, limited, cells: [{ client, name, status, min, note }] }.
+  function clientSupport(key) {
+    const entry = CLIENT_SUPPORT.find((e) => e.key === key);
+    if (!entry) return null;
+    const cells = SUPPORT_CLIENTS.map((c, i) => ({
+      client: c.id,
+      name: c.name,
+      short: c.short,
+      status: SUPPORT_STATUS[entry.support[i]],
+      min: (entry.min && entry.min[c.id]) || "",
+      note: (entry.notes && entry.notes[c.id]) || (entry.support[i] === "?" ? "Not listed in the reference's client support table." : ""),
+    }));
+    const limited = cells.some((c) => CORE_CLIENTS.includes(c.client) && (c.status !== "supported" || c.min));
+    return { key: entry.key, label: entry.label || entry.key, paths: entry.paths || [entry.key], limited, cells };
+  }
+
+  // Compares dotted versions with an optional numeric build suffix, e.g. "1.0.104-3".
+  function compareVersions(a, b) {
+    const pa = String(a).split(/[.-]/).map(Number);
+    const pb = String(b).split(/[.-]/).map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+
+  function hasSettingPath(settings, path) {
+    let cur = settings;
+    for (const part of path.split(".")) {
+      cur = unwrap(cur).value;
+      if (!isObj(cur) || !Object.prototype.hasOwnProperty.call(cur, part)) return false;
+      cur = cur[part];
+    }
+    return true;
+  }
+
+  // Builds the client support matrix for a managed-settings.json object.
+  // rows: settings in use; clients: per-client minimum version and the keys that won't (fully) apply there.
+  function supportMatrix(settings) {
+    const rows = CLIENT_SUPPORT.filter((e) => (e.paths || [e.key]).some((p) => hasSettingPath(settings || {}, p))).map((e) => clientSupport(e.key));
+    const clients = SUPPORT_CLIENTS.map((c, i) => {
+      const cells = rows.map((r) => Object.assign({ key: r.key }, r.cells[i]));
+      const min = cells.filter((c) => c.min && c.status !== "unsupported").reduce((best, c) => (!best || compareVersions(c.min, best.version) > 0 ? { version: c.min, key: c.key } : best), null);
+      return {
+        client: c.id,
+        name: c.name,
+        short: c.short,
+        minVersion: min ? min.version : "",
+        minVersionKey: min ? min.key : "",
+        unsupported: cells.filter((c) => c.status === "unsupported").map((c) => c.key),
+        partial: cells.filter((c) => c.status === "partial").map((c) => c.key),
+        unknown: cells.filter((c) => c.status === "unknown").map((c) => c.key),
+      };
+    });
+    return { rows, clients };
+  }
+
   function defaultState() {
     return {
       model: { managed: false, value: "auto", overridable: false },
@@ -1046,6 +1193,11 @@
     MCP_MATCHERS,
     POLICY_GUIDANCE,
     relatedPolicies,
+    SUPPORT_CLIENTS,
+    CLIENT_SUPPORT,
+    clientSupport,
+    compareVersions,
+    supportMatrix,
     defaultState,
     buildSettings,
     summarizeSettings,
