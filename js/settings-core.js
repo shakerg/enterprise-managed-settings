@@ -810,7 +810,7 @@
       const customization = s.strictPluginOnlyCustomization;
       if (!["all", "none", "selected"].includes(customization.mode))
         add("error", "plugins", "strictPluginOnlyCustomization must be true, false, or an array of supported categories.");
-      Object.keys(customization.categories).forEach((category) => {
+      if (customization.mode === "selected") Object.keys(customization.categories).forEach((category) => {
         if (customization.categories[category] && !STRICT_PLUGIN_CUSTOMIZATIONS.includes(category))
           add("error", "plugins", `strictPluginOnlyCustomization category "${category}" is not supported.`);
       });

@@ -687,7 +687,7 @@
           ["none", "No restrictions from this setting (false)"],
         ], { label: "Restriction", rerender: true })}
         ${spc.mode === "selected" ? `<div class="item-list">${customizationCategories
-          .map(([category, label]) => `<div class="tri-row"><div class="tri-row-text"><div class="label"><code>${category}</code></div><div class="hint">${label}</div></div>${switchCtl(`strictPluginOnlyCustomization.categories.${category}`, !!spc.categories[category], "Restrict", { muted: true })}</div>`)
+          .map(([category, label]) => `<div class="tri-row"><div class="tri-row-text"><div class="label"><code>${category}</code></div><div class="hint">${label}</div></div>${switchCtl(`strictPluginOnlyCustomization.categories.${category}`, !!spc.categories[category], `Restrict<span class="sr-only"> ${category}</span>`, { muted: true })}</div>`)
           .join("")}</div>` : ""}
         <p class="hint">Restrictions from server-managed, device-managed, and policy-helper settings combine; any source can keep a category restricted. Device-managed settings include native MDM policies and deployed <code>managed-settings.json</code> files. Enterprise-team overrides apply only when an applicable replacement exists and cannot relax unwrapped enterprise or device-managed restrictions. In VS Code, this applies only to Copilot sessions using Agent Host; do not rely on it for other session types.</p>`,
         overridable: { path: "strictPluginOnlyCustomization.overridable", checked: spc.overridable },

@@ -208,6 +208,8 @@ test("strictPluginOnlyCustomization summary and validation describe selected cat
   const invalid = EMS.parseSettings({ strictPluginOnlyCustomization: ["unknown"] });
   assert.deepEqual(EMS.buildSettings(invalid), { strictPluginOnlyCustomization: ["unknown"] });
   assert.ok(EMS.validate(invalid).some((issue) => issue.level === "error" && issue.step === "plugins"));
+  invalid.strictPluginOnlyCustomization.mode = "all";
+  assert.deepEqual(EMS.validate(invalid), []);
 });
 
 test("full sandbox userPolicy round-trips", () => {
