@@ -121,25 +121,6 @@
   }
 
   // ------------------------------------------------------------------ metadata
-  const CLIENTS = ["Copilot CLI", "VS Code", "Copilot app", "Cloud agent", "JetBrains"];
-  const SUPPORT = {
-    disableBypass: [1, 1, 1, 1, 1],
-    rules: [1, 1, 1, 1, 0],
-    defaultMode: [1, 1, 1, 0, 0],
-    computerUse: [1, 0, 1, 0, 0],
-    browserUse: [1, 1, 1, 0, 1],
-    supportUrl: [1, 0, 0, 0, 0],
-    model: [1, 1, 1, 1, 0],
-    fusionTier: [1, 1, 1, 0, 1],
-    autoTier: [1, 1, 0, 0, 0],
-    plugins: [1, 1, 1, 0, 1],
-    telemetry: [1, 1, 1, 0, 1],
-    remoteControl: [1, 1, 1, 0, 0],
-    refresh: [1, 1, 1, 0, 0],
-    mcp: [1, 1, 1, 1, 1],
-    sandbox: [1, 1, 1, 0, 0],
-  };
-
   const STEPS = [
     { id: "welcome", label: "Get started", render: renderWelcome },
     { id: "model", label: "Models", render: renderModel, keys: ["model", "fusionTier", "autoTier"] },
@@ -196,12 +177,25 @@
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
+  const SUPPORT_LABEL = { supported: "Supported", partial: "Partial", unsupported: "Not supported", unknown: "Not documented" };
+
+  function supportCellText(c) {
+    return `${SUPPORT_LABEL[c.status]}${c.min ? ` (${c.min} or later)` : ""}${c.note ? `. ${c.note}` : ""}`;
+  }
+
   function support(key) {
-    const s = SUPPORT[key];
+    const s = EMS.clientSupport(key);
     if (!s) return "";
-    return `<div class="support" aria-label="Client support">${CLIENTS.map(
-      (c, i) => `<span class="chip-client ${s[i] ? "yes" : "no"}" title="${esc(c)}: ${s[i] ? "supported" : "not supported"}">${esc(c)}</span>`
-    ).join("")}</div>`;
+    return `<div class="support" role="group" aria-label="Client support for ${esc(s.label)}">${s.cells
+      .map((c) => {
+        const text = `${c.name}: ${supportCellText(c)}`;
+        return `<span class="chip-client ${c.status}" title="${esc(text)}"><span class="sr-only">${esc(text)}</span><span aria-hidden="true">${esc(c.short)}${c.min ? ` ${esc(c.min)}+` : ""}${c.status === "partial" ? "*" : ""}</span></span>`;
+      })
+      .join("")}${
+      s.limited
+        ? `<button type="button" class="chip-limited" data-action="goto-support" title="Some clients don't fully apply this setting or need a minimum version. Open the client support matrix.">${icon("warning")}Limited client support</button>`
+        : ""
+    }</div>`;
   }
 
   function callout(level, html) {
@@ -232,7 +226,7 @@
         <div class="card-head-text">
           <h2 class="card-title">${title}${key ? ` <span class="card-key">${esc(key)}</span>` : ""}${key && NEW_KEYS.has(key) ? ` ${newBadge()}` : ""}</h2>
           ${desc ? `<p class="card-desc">${desc}</p>` : ""}
-          ${sup ? support(sup) : ""}
+          ${support(sup && EMS.clientSupport(sup) ? sup : key)}
         </div>
         ${toggle ? switchCtl(toggle.path, toggle.checked, toggle.label || "Manage", { muted: true }) : ""}
         ${head}
@@ -388,7 +382,6 @@
         title: "Default model",
         key: "model",
         desc: 'Use <code>auto</code> to let Copilot pick the best model from your enterprise\'s allowed models, or pick a specific model from the latest supported list.',
-        sup: "model",
         toggle: { path: "model.managed", checked: m.managed },
         body: modelPicker(),
         overridable: { path: "model.overridable", checked: m.overridable },
@@ -397,7 +390,6 @@
         title: "Fusion effort tier",
         key: "fusionTier",
         desc: 'Default effort level when the selected model is <code>fusion</code>. Values are <code>standard</code>, <code>high</code>, <code>max</code>, or <code>unmanaged</code>. Requires Copilot CLI 1.0.104-3+, VS Code 1.144.0+, Copilot app 1.1.33-4+, or JetBrains plugin 1.21.0+.',
-        sup: "fusionTier",
         toggle: { path: "fusionTier.managed", checked: f.managed },
         body: selectField(
           "fusionTier.value",
@@ -415,7 +407,6 @@
         title: "Auto routing tier",
         key: "autoTier",
         desc: 'Default routing tier when the selected model is <code>auto</code>. Values other than <code>unmanaged</code> lock the tier against user and repository overrides. Requires Copilot CLI 1.0.87-0+ or VS Code 1.140.0+.',
-        sup: "autoTier",
         toggle: { path: "autoTier.managed", checked: t.managed },
         body: selectField(
           "autoTier.value",
@@ -473,7 +464,6 @@
       title,
       key: `permissions.${kind}`,
       desc,
-      sup: "rules",
       toggle: { path: `permissions.${kind}.managed`, checked: r.managed },
       body: `
         <div class="field">
@@ -501,21 +491,18 @@
         title: "Disable bypass mode",
         key: "permissions.disableBypassPermissionsMode",
         desc: 'Prevents users from enabling bypass (YOLO / allow-all) mode. Sets the value to <code>"disable"</code>. Once any policy layer disables it, it cannot be relaxed.',
-        sup: "disableBypass",
         head: switchCtl("permissions.disableBypassPermissionsMode", p.disableBypassPermissionsMode, "", { muted: true }),
       })}
       ${card({
         title: "Disable assisted permissions",
         key: "permissions.disableAssistedPermissionsMode",
         desc: "Prevents users from enabling assisted permissions. Doesn't affect bypass mode.",
-        sup: "rules",
         head: switchCtl("permissions.disableAssistedPermissionsMode", p.disableAssistedPermissionsMode, "", { muted: true }),
       })}
       ${card({
         title: "Default permission mode",
         key: "permissions.defaultMode",
         desc: "Default mode for new sessions. This is a default, not a lock. If the mode is blocked by policy, sessions start in manual approval.",
-        sup: "defaultMode",
         body: selectField("permissions.defaultMode", [
           ["", "Not managed"],
           ["manual", "manual"],
@@ -547,21 +534,18 @@
         title: "Computer use",
         key: "features.computerUse",
         desc: "Set to <strong>Block</strong> to stop users from enabling computer use. Local settings can't override it. <strong>Allow</strong> or <strong>Not set</strong> leaves it up to users.",
-        sup: "computerUse",
         body: `<div>${tri("features.computerUse", state.features.computerUse, ["Not set", "Allow", "Block"])}</div>`,
       })}
       ${card({
         title: "Browser use",
         key: "features.browserUse",
         desc: "This setting is in public preview and subject to change. Set to <strong>Block</strong> to stop users from enabling browser use. Local settings can't override it. <strong>Allow</strong> or <strong>Not set</strong> leaves it up to users.",
-        sup: "browserUse",
         body: `<div>${tri("features.browserUse", state.features.browserUse, ["Not set", "Allow", "Block"])}</div>`,
       })}
       ${card({
         title: "Remote control",
         key: "remoteControl",
         desc: "Restricts whether sessions hosted on this device can be remotely controlled. Doesn't affect controlling sessions hosted on other devices.",
-        sup: "remoteControl",
         toggle: { path: "remoteControl.managed", checked: rc.managed },
         body: `${selectField(
           "remoteControl.mode",
@@ -578,14 +562,12 @@
         title: "Force remote settings refresh",
         key: "forceRemoteSettingsRefresh",
         desc: "Requires a fresh server-managed settings download at startup, skipping the one-hour cache. If the download fails, affected features are restricted, so users need a network connection. Deliver it through MDM or a local file for it to apply from the first startup.",
-        sup: "refresh",
         head: switchCtl("forceRemoteSettingsRefresh", state.forceRemoteSettingsRefresh, "", { muted: true }),
       })}
       ${card({
         title: "Organization help page",
         key: "communication.support.url",
         desc: "An informational help page URL. Copilot CLI can link to it wherever it would otherwise tell users to contact their administrator.",
-        sup: "supportUrl",
         body: textField("communication.supportUrl", {
           label: "Absolute HTTP or HTTPS URL",
           placeholder: "https://example.com/copilot-help",
@@ -621,7 +603,6 @@
         title: "Enabled plugins",
         key: "enabledPlugins",
         desc: "Plugins that are automatically installed (<strong>on</strong>) or blocked (<strong>off</strong>) for all users. Keys use <code>PLUGIN-NAME@MARKETPLACE-NAME</code>.",
-        sup: "plugins",
         toggle: { path: "enabledPlugins.managed", checked: ep.managed },
         body: `<div class="item-list">${ep.items
           .map(
@@ -638,7 +619,6 @@
         title: "Extra known marketplaces",
         key: "extraKnownMarketplaces",
         desc: "Additional plugin marketplaces available to users. <strong>Auto update</strong> forces clients to refresh the marketplace (On) or keep auto updates off (Off).",
-        sup: "plugins",
         toggle: { path: "extraKnownMarketplaces.managed", checked: xm.managed },
         body: `<div class="item-list">${xm.items
           .map((it, i) =>
@@ -658,7 +638,6 @@
         title: "Strict known marketplaces",
         key: "strictKnownMarketplaces",
         desc: "Restricts plugin installation to only the listed marketplaces. <strong>An empty list means complete lockdown.</strong>",
-        sup: "plugins",
         toggle: { path: "strictKnownMarketplaces.managed", checked: sm.managed },
         body: `<div class="item-list">${sm.items
           .map((it, i) => itemShell("strictKnownMarketplaces.items", i, sourceEditor(`strictKnownMarketplaces.items.${i}`, it, EMS.STRICT_SOURCES)))
@@ -706,7 +685,6 @@
         title: "Allowed MCP servers",
         key: "allowedMcpServers",
         desc: "When managed, only matching servers can run. Leave the list empty to block all servers except built-in defaults. Turn this off to allow all servers (subject to deny rules).",
-        sup: "mcp",
         toggle: { path: "allowedMcpServers.managed", checked: a.managed },
         body: mcpList("allowedMcpServers.items") + suggestions("allowedMcpServers.items", ["https://api.githubcopilot.com/*"], a.items.map((i) => i.value), "suggest-mcp"),
         overridable: { path: "allowedMcpServers.overridable", checked: a.overridable },
@@ -715,7 +693,6 @@
         title: "Denied MCP servers",
         key: "deniedMcpServers",
         desc: "Servers that are always blocked, even if they match the allowlist.",
-        sup: "mcp",
         toggle: { path: "deniedMcpServers.managed", checked: d.managed },
         body: mcpList("deniedMcpServers.items"),
       })}
@@ -779,7 +756,6 @@
         title: "Sandbox policy",
         key: "sandbox",
         desc: "Managed sandbox settings impose restrictions rather than defaults.",
-        sup: "sandbox",
         toggle: { path: "sandbox.managed", checked: sb.managed },
         body,
         overridable: { path: "sandbox.overridable", checked: sb.overridable },
@@ -802,6 +778,7 @@
       <div class="subcard">
         <div class="subcard-title">Capture controls <span class="card-key">capture</span></div>
         <div class="hint">Every class defaults to off. Fine-grained capture is supported in Copilot CLI, the Copilot app, and VS Code Agent Host sessions.</div>
+        ${support("telemetry.capture")}
         <div>
           ${triRow(`${T}.capture.identity`, "<code>identity</code>", "Account name, OS user, and machine name.")}
           ${triRow(`${T}.capture.prompts`, "<code>prompts</code>", "User, system, and developer prompts and model input.")}
@@ -826,7 +803,6 @@
       ${card({
         title: "OpenTelemetry export",
         key: "telemetry",
-        sup: "telemetry",
         toggle: { path: "telemetry.managed", checked: t.managed },
         body,
       })}
@@ -870,6 +846,7 @@
           : callout("info", "No issues found. Your file looks good."),
       })}
       ${!Object.keys(built).length ? callout("warning", "The file is empty. Go back and manage at least one setting.") : ""}
+      ${supportMatrixHtml(built)}
       ${card({
         title: "Export",
         body: `<div class="inline" style="flex-wrap: wrap">
@@ -901,6 +878,48 @@
           : ""
       }
     `;
+  }
+
+  function stepForKey(key) {
+    const top = key.split(".")[0];
+    return STEPS.findIndex((s) => s.keys && s.keys.includes(top));
+  }
+
+  function supportMatrixHtml(built) {
+    const m = EMS.supportMatrix(built);
+    const head = `<h2 class="card-title" id="client-support" tabindex="-1">Client support</h2>
+      <p class="card-desc">Which clients apply each managed setting, from the <a href="${DOCS}#client-support-by-key" target="_blank" rel="noopener">client support table</a>. Minimum versions come from the table's footnotes; with <code>sandbox</code> managed, older clients are blocked.</p>`;
+    if (!m.rows.length) return `<section class="card support-panel" aria-labelledby="client-support">${head}<p class="empty">No managed settings yet. Settings appear here once you manage them.</p></section>`;
+    const versions = m.clients.filter((c) => c.minVersion);
+    const summary = `<p class="support-summary"><strong>Minimum versions for the full configuration:</strong> ${
+      versions.length ? versions.map((c) => `${esc(c.name)} <code>${esc(c.minVersion)}</code>`).join(", ") : "no minimum versions apply."
+    }</p>
+      <ul class="support-clients">${m.clients
+        .map((c) => {
+          const parts = [];
+          parts.push(c.minVersion ? `${esc(c.minVersion)} or later` : "any version");
+          if (c.unsupported.length) parts.push(`doesn't apply ${c.unsupported.map((k) => `<code>${esc(k)}</code>`).join(", ")}`);
+          if (c.partial.length) parts.push(`partially applies ${c.partial.map((k) => `<code>${esc(k)}</code>`).join(", ")}`);
+          if (c.unknown.length) parts.push(`undocumented for ${c.unknown.map((k) => `<code>${esc(k)}</code>`).join(", ")}`);
+          const status = c.unsupported.length ? "unsupported" : c.partial.length || c.unknown.length ? "partial" : "supported";
+          return `<li class="${status}"><strong>${esc(c.name)}:</strong> ${parts.join("; ")}</li>`;
+        })
+        .join("")}</ul>`;
+    const table = `<div class="table-wrap" role="region" aria-labelledby="client-support-caption" tabindex="0"><table class="support-table">
+      <caption id="client-support-caption">Client support for the ${m.rows.length} managed setting${m.rows.length === 1 ? "" : "s"} in this file</caption>
+      <thead><tr><th scope="col">Setting</th>${m.clients.map((c) => `<th scope="col">${esc(c.short)}</th>`).join("")}</tr></thead>
+      <tbody>${m.rows
+        .map((r) => {
+          const i = stepForKey(r.key);
+          const name = i >= 0 ? `<button type="button" class="link-btn" data-action="goto" data-step="${i}">${esc(r.label)}</button>` : `<code>${esc(r.label)}</code>`;
+          return `<tr><th scope="row">${name}</th>${r.cells
+            .map(
+              (c) => `<td class="cell-${c.status}"><span class="support-status">${esc(SUPPORT_LABEL[c.status])}</span>${c.min ? `<span class="support-min">${esc(c.min)}+</span>` : ""}${c.note ? `<span class="support-note">${esc(c.note)}</span>` : ""}</td>`
+            )
+            .join("")}</tr>`;
+        })
+        .join("")}</tbody></table></div>`;
+    return `<section class="card support-panel" aria-labelledby="client-support">${head}${summary}${table}</section>`;
   }
 
   function countLeafKeys(o) {
@@ -1153,6 +1172,14 @@
     const a = btn.dataset.action;
     const actions = {
       goto: () => goto(Number(btn.dataset.step)),
+      "goto-support": () => {
+        goto(STEPS.length - 1);
+        const heading = $("#client-support");
+        if (heading) {
+          heading.focus({ preventScroll: true });
+          heading.scrollIntoView({ block: "start" });
+        }
+      },
       "dismiss-whats-new": dismissWhatsNew,
       "dismiss-policy-note": () => dismissPolicyNote(btn.dataset.policyId),
       next: () => goto(step + 1),
