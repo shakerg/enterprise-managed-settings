@@ -537,3 +537,48 @@ test("strictPluginOnlyCustomization is partial in VS Code and undocumented outsi
   assert.equal(cell(row, "cli").status, "supported");
   assert.deepEqual(clientOf(m, "jetbrains").unknown, ["strictPluginOnlyCustomization"]);
 });
+
+test("rollout kit combines deployment steps, announcement and checklist with doc links", () => {
+  const kit = EMS.rolloutKit(EMS.parseSettings(JSON.stringify({ model: "auto" })));
+  assert.ok(kit.markdown.startsWith("# GitHub Copilot managed settings rollout kit"));
+  for (const part of [kit.deployment, kit.announcement, kit.checklist]) assert.ok(kit.markdown.includes(part));
+  assert.match(kit.deployment, /copilot\/managed-settings\.json/);
+  assert.match(kit.deployment, /Copilot settings validation/);
+  for (const url of [kit.docs.getStarted, kit.docs.deploy, kit.docs.githubPrivate]) assert.ok(kit.deployment.includes(`(${url})`));
+  assert.match(kit.deployment, /\/etc\/github-copilot\/managed-settings\.json/);
+  assert.ok(!kit.deployment.includes("team-mappings.json"), "team steps only when keys are overridable");
+  assert.match(kit.checklist, /Agent sessions/);
+  assert.match(kit.checklist, /No minimum versions apply/);
+});
+
+test("rollout announcement includes only managed settings and has date and contact placeholders", () => {
+  const state = EMS.defaultState();
+  state.model.managed = true;
+  state.model.value = "gpt-5";
+  state.allowedMcpServers.managed = true;
+  state.allowedMcpServers.items = [{ type: "serverUrl", value: "https://mcp.example.com/*" }];
+  const { announcement } = EMS.rolloutKit(state);
+  assert.match(announcement, /Starting \[DATE\], new Copilot conversations will default to `gpt-5` and Copilot can only use approved MCP servers\./);
+  assert.match(announcement, /Contact \[CONTACT\] with the server name/);
+  assert.match(announcement, /#### MCP servers/);
+  assert.ok(!/Sandbox|Telemetry|Permissions/.test(announcement), "unmanaged sections are omitted");
+  assert.ok(!/^## Managed settings summary/m.test(announcement));
+  const empty = EMS.rolloutKit(EMS.defaultState()).announcement;
+  assert.match(empty, /No settings are managed yet/);
+  assert.match(empty, /Contact \[CONTACT\]/);
+});
+
+test("rollout checklist lists minimum client versions for version-gated settings", () => {
+  const sandboxed = EMS.parseSettings(JSON.stringify({ sandbox: { enabled: true }, fusionTier: "high" }));
+  const kit = EMS.rolloutKit(sandboxed);
+  assert.match(kit.checklist, /older clients are blocked while `sandbox` is managed/);
+  assert.match(kit.checklist, /Copilot CLI 1\.0\.104-3\+ \(for `fusionTier`\)/);
+  assert.match(kit.checklist, /VS Code 1\.144\.0\+/);
+  assert.match(kit.checklist, /JetBrains IDEs 1\.21\.0\+/);
+  assert.match(kit.checklist, /related Copilot policies are set: .*Copilot CLI/, "related policies are listed");
+  assert.match(kit.announcement, /Update your clients: Copilot CLI 1\.0\.104-3 or later/);
+  const teams = EMS.rolloutKit(EMS.parseSettings(JSON.stringify({ model: { overridable: "auto" }, forceRemoteSettingsRefresh: true })));
+  assert.ok(teams.deployment.includes(`(${teams.docs.teams})`));
+  assert.match(teams.deployment, /team-mappings\.json/);
+  assert.match(teams.deployment, /forceRemoteSettingsRefresh/);
+});

@@ -893,15 +893,7 @@
           </div>
           <p class="hint">A share link contains the whole configuration in plain form in the URL fragment, so it's never sent to a server. Don't include secrets such as telemetry headers in configurations you share.</p>`,
       })}
-      ${card({
-        title: "Deploy",
-        body: `<ol style="margin:0; padding-left: 20px; display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text-muted)">
-            <li>In your enterprise's <code>.github-private</code> repository (selected as the source of client governance), commit the file to <code>copilot/managed-settings.json</code> on the default branch.</li>
-            <li>Open <strong>Enterprise → AI controls → Agents</strong> and check the <em>Copilot settings validation</em> section.</li>
-            <li>Clients pick up server-managed changes within about an hour, or right away after a restart or sign-in.</li>
-          </ol>
-          <p class="hint">Prefer MDM or local file delivery? See <a href="${DOCS_DEPLOY}" target="_blank" rel="noopener">Choosing how to deploy enterprise-managed settings</a>.</p>`,
-      })}
+      ${rolloutKitHtml()}
       ${
         teams
           ? card({
@@ -917,6 +909,33 @@
           : ""
       }
     `;
+  }
+
+  const KIT_PARTS = [
+    { id: "deployment", title: "Deployment instructions", desc: "Steps for publishing the file, from the enterprise managed settings docs." },
+    { id: "announcement", title: "Developer announcement", desc: "A ready-to-edit message built from your managed settings. Replace [DATE] and [CONTACT] before sending." },
+    { id: "checklist", title: "Rollout checklist", desc: "What to check before and after the change reaches developers." },
+  ];
+
+  function rolloutKitHtml() {
+    const kit = EMS.rolloutKit(state);
+    return `<section class="card rollout-kit" aria-labelledby="rollout-kit-title">
+      <div class="rollout-kit-head">
+        <div>
+          <h2 class="card-title" id="rollout-kit-title">Rollout kit</h2>
+          <p class="card-desc">Generated from your configuration. Copy each part, or download the whole kit as one Markdown file. See <a href="${DOCS_DEPLOY}" target="_blank" rel="noopener">Choosing how to deploy enterprise-managed settings</a>.</p>
+        </div>
+        <button type="button" class="btn" data-action="download-kit">${icon("download")}Download rollout kit (.md)</button>
+      </div>
+      ${KIT_PARTS.map((part) => `<div class="kit-part">
+        <div class="kit-part-head">
+          <h3 class="kit-part-title" id="kit-${part.id}-title">${esc(part.title)}</h3>
+          <button type="button" class="btn btn-sm" data-action="copy-kit" data-part="${part.id}" aria-label="Copy ${esc(part.title.toLowerCase())}">${icon("copy")}Copy</button>
+        </div>
+        <p class="hint">${esc(part.desc)}</p>
+        <pre class="kit-text" tabindex="0" role="region" aria-labelledby="kit-${part.id}-title">${esc(kit[part.id])}</pre>
+      </div>`).join("")}
+    </section>`;
   }
 
   function stepForKey(key) {
@@ -1275,6 +1294,11 @@
       "refresh-models": () => refreshModels(true),
       download: downloadJson,
       "copy-share": copyShareLink,
+      "copy-kit": () => {
+        const part = KIT_PARTS.find((p) => p.id === btn.dataset.part);
+        if (part) copyText(EMS.rolloutKit(state)[part.id], `Copied ${part.title.toLowerCase()}`);
+      },
+      "download-kit": downloadKit,
       "keep-shared": keepShared,
       "discard-shared": discardShared,
       "dismiss-share-notice": () => { shareNotice = null; renderShareNotice(); },
@@ -1391,6 +1415,19 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast("Downloaded managed-settings.json");
+  }
+
+  function downloadKit() {
+    const blob = new Blob([EMS.rolloutKit(state).markdown], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "copilot-rollout-kit.md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Downloaded copilot-rollout-kit.md");
   }
 
   // ------------------------------------------------------------------ share links

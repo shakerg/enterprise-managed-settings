@@ -284,6 +284,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip-limited svg { width: 12px; height: 12px; }
 
 /* Client support matrix */
+.rollout-kit { display: grid; gap: 16px; }
+.rollout-kit-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.kit-part { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.kit-part-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.kit-part-title { font-size: var(--fs-sm); font-weight: 650; }
+.kit-text {
+  margin: 0; max-height: 280px; overflow: auto; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--code-bg); color: var(--text); font-size: 12px; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.kit-text:focus-visible { outline: none; box-shadow: var(--focus); }
 .support-panel h2:focus { outline: none; }
 .support-panel h2:focus-visible { box-shadow: var(--focus); border-radius: 4px; }
 .support-summary { font-size: var(--fs-sm); margin: 12px 0 6px; }
