@@ -142,7 +142,7 @@
 
   const STEPS = [
     { id: "welcome", label: "Get started", render: renderWelcome },
-    { id: "model", label: "Models", render: renderModel, keys: ["model", "autoTier"] },
+    { id: "model", label: "Models", render: renderModel, keys: ["model", "fusionTier", "autoTier"] },
     { id: "permissions", label: "Permissions", render: renderPermissions, keys: ["permissions"] },
     { id: "access", label: "Features & access", render: renderAccess, keys: ["features", "remoteControl", "forceRemoteSettingsRefresh", "communication"] },
     { id: "plugins", label: "Plugins", render: renderPlugins, keys: ["enabledPlugins", "extraKnownMarketplaces", "strictKnownMarketplaces"] },
