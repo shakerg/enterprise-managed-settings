@@ -14,6 +14,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Share a draft configuration with a link",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "See which clients and versions support your settings",
     "step": "review"
   },

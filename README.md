@@ -19,6 +19,13 @@ Or open `index.html` locally in a browser (no server or build step needed).
 5. Replacing an existing file? Use **Compare** (in the header or on the Review step) to diff the current file against the proposed one. Paste, upload, or use the builder's settings for either side. The report lists each added, removed, or changed setting by section, labels it as tightening, loosening, or neutral for developers with an impact note, flags invalid JSON and unrecognized keys, and can be copied as Markdown for a change request.
 6. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
 
+### Share links
+
+To get a draft reviewed, use **Share link** in the header (or **Copy share link** on the Review step). The link stores the whole configuration, compressed when the browser supports `CompressionStream`, in the URL fragment (`#config=…`), so it's never sent to a server, including GitHub Pages. Opening it shows a **Loaded shared configuration** notice: choose **Keep as my draft** (you're asked before your saved draft is replaced) or **Discard and return to my draft**. Until you keep it, edits to a shared configuration aren't saved. Links longer than 2,000 characters trigger a warning, because some chat, email and ticketing tools truncate them, and invalid or modified links show an error and leave your draft loaded.
+
+> [!WARNING]
+> Share links contain the configuration in plain form. Anyone with the link can read it, so don't share configurations that include secrets such as telemetry `headers`.
+
 Progress, theme (system / light / dark), and dismissed policy notes are saved in `localStorage`. Nothing is uploaded.
 
 ## Structure

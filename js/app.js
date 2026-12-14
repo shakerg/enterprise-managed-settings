@@ -17,6 +17,9 @@
   let pendingFocus = null;
   let uid = 0;
   let previewMode = "json";
+  // While viewing a configuration from a share link, edits stay in memory so the saved draft isn't overwritten.
+  let viewingShared = false;
+  let shareNotice = null;
 
   function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
@@ -173,6 +176,7 @@
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>',
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -885,7 +889,9 @@
         body: `<div class="inline" style="flex-wrap: wrap">
             <button type="button" class="btn btn-primary" data-action="download">${icon("download")}Download managed-settings.json</button>
             <button type="button" class="btn" data-action="copy">${icon("copy")}Copy to clipboard</button>
-          </div>`,
+            <button type="button" class="btn" data-action="copy-share">${icon("link")}Copy share link</button>
+          </div>
+          <p class="hint">A share link contains the whole configuration in plain form in the URL fragment, so it's never sent to a server. Don't include secrets such as telemetry headers in configurations you share.</p>`,
       })}
       ${card({
         title: "Compare before rollout",
@@ -1141,7 +1147,7 @@
   }
 
   function commit(rerender) {
-    safeSet(STORE_KEY, JSON.stringify(state));
+    if (!viewingShared) safeSet(STORE_KEY, JSON.stringify(state));
     updatePreview();
     renderSteps();
     if (rerender) renderMain();
@@ -1273,6 +1279,10 @@
       "copy-preview": copyPreview,
       "refresh-models": () => refreshModels(true),
       download: downloadJson,
+      "copy-share": copyShareLink,
+      "keep-shared": keepShared,
+      "discard-shared": discardShared,
+      "dismiss-share-notice": () => { shareNotice = null; renderShareNotice(); },
       theme: cycleTheme,
       reset: () => {
         if (!confirm("Clear all settings and start over?")) return;
@@ -1447,8 +1457,8 @@
     else copyJson();
   }
 
-  function copyText(text, message) {
-    const done = () => toast(message);
+  function copyText(text, message, ms) {
+    const done = () => toast(message, ms);
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     } else fallbackCopy(text, done);
@@ -1485,6 +1495,126 @@
     toast("Downloaded managed-settings.json");
   }
 
+  // ------------------------------------------------------------------ share links
+  async function copyShareLink() {
+    let url;
+    try {
+      url = EMS.shareUrl(location.href, await EMS.encodeShare(EMS.buildSettings(state)));
+    } catch (e) {
+      toast(`Couldn't create a share link. ${e.message || ""}`.trim(), 5000);
+      return;
+    }
+    if (url.length > EMS.SHARE_WARN_LENGTH) {
+      copyText(url, `Copied share link. It's ${url.length.toLocaleString()} characters, so some chat, email or ticketing tools may cut it off`, 7000);
+    } else {
+      copyText(url, "Copied share link");
+    }
+  }
+
+  function clearShareHash() {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
+  }
+
+  // Bumped on every load, keep and discard so a slower, older decode can't apply after newer actions.
+  let shareLoadGen = 0;
+
+  async function loadSharedFromHash() {
+    const hash = location.hash;
+    const token = EMS.shareTokenFromHash(hash);
+    if (token == null) return;
+    const gen = ++shareLoadGen;
+    let next, error;
+    try {
+      next = EMS.parseSettings(await EMS.decodeShare(token));
+    } catch (e) {
+      error = e;
+    }
+    if (gen !== shareLoadGen || location.hash !== hash) return;
+    if (error) {
+      clearShareHash();
+      if (viewingShared) {
+        viewingShared = false;
+        state = loadState(); modelCustom = false;
+        render();
+      }
+      shareNotice = { kind: "error", message: error.message || String(error) };
+      renderShareNotice();
+      return;
+    }
+    state = next; modelCustom = false;
+    viewingShared = true;
+    shareNotice = { kind: "loaded" };
+    renderShareNotice();
+    goto(STEPS.length - 1);
+  }
+
+  function keepShared() {
+    const saved = safeGet(STORE_KEY);
+    let savedEmpty = !saved;
+    if (!savedEmpty) {
+      try { savedEmpty = !Object.keys(EMS.buildSettings(deepMerge(EMS.defaultState(), JSON.parse(saved)))).length; } catch (e) { savedEmpty = true; }
+    }
+    if (!savedEmpty && !confirm("Replace your saved draft with the shared configuration?")) return;
+    shareLoadGen++;
+    viewingShared = false;
+    shareNotice = null;
+    clearShareHash();
+    renderShareNotice();
+    commit(true);
+    $("#main").focus({ preventScroll: true });
+    toast("Shared configuration saved as your draft");
+  }
+
+  function discardShared() {
+    shareLoadGen++;
+    viewingShared = false;
+    shareNotice = null;
+    clearShareHash();
+    state = loadState(); modelCustom = false;
+    renderShareNotice();
+    render();
+    $("#main").focus({ preventScroll: true });
+    toast("Back to your saved draft");
+  }
+
+  function renderShareNotice() {
+    const el = $("#share-notice");
+    const status = $("#share-status");
+    if (!shareNotice) {
+      el.hidden = true;
+      el.innerHTML = "";
+      status.textContent = "";
+      return;
+    }
+    if (shareNotice.kind === "loaded") {
+      el.innerHTML = `<div class="share-card">
+        <div class="share-icon">${icon("link")}</div>
+        <div class="share-body">
+          <h2 class="share-title">Loaded shared configuration</h2>
+          <p>Review or edit it here. Your saved draft hasn't changed, and edits aren't saved until you keep this configuration.</p>
+        </div>
+        <div class="share-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="keep-shared">Keep as my draft</button>
+          <button type="button" class="btn btn-sm" data-action="discard-shared">Discard and return to my draft</button>
+        </div>
+      </div>`;
+      status.textContent = "Loaded shared configuration. Your saved draft hasn't changed.";
+    } else {
+      el.innerHTML = `<div class="share-card error">
+        <div class="share-icon">${icon("error")}</div>
+        <div class="share-body">
+          <h2 class="share-title">Couldn't open the share link</h2>
+          <p>${esc(shareNotice.message)} Your saved draft is still loaded. Ask for a new link.</p>
+        </div>
+        <button type="button" class="btn btn-icon btn-ghost" data-action="dismiss-share-notice" aria-label="Dismiss share link error" title="Dismiss">${icon("x")}</button>
+      </div>`;
+      status.textContent = `Couldn't open the share link. ${shareNotice.message}`;
+    }
+    el.hidden = false;
+  }
+
+  window.addEventListener("hashchange", loadSharedFromHash);
+
   // ------------------------------------------------------------------ theme + toast
   function applyTheme(t) {
     const root = document.documentElement;
@@ -1506,12 +1636,12 @@
   }
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $("#toast");
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+    toastTimer = setTimeout(() => t.classList.remove("show"), ms || 2200);
   }
 
   // ------------------------------------------------------------------ init
@@ -1520,4 +1650,5 @@
   // Fill the live region after load so screen readers announce it without moving focus.
   setTimeout(renderWhatsNew, 300);
   refreshModels(false);
+  loadSharedFromHash();
 })();
