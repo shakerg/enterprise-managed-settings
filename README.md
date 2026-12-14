@@ -14,7 +14,8 @@ Or open `index.html` locally in a browser (no server or build step needed).
    The **Default model** pick list is loaded live from the [Supported AI models](https://docs.github.com/en/copilot/reference/ai-models/supported-models) docs page (cached for 24 hours, with a bundled snapshot in `js/models-snapshot.js` as an offline fallback). A custom model ID can also be entered.
    Network host allow/block rules are not supported in server-managed `managed-settings.json`; configure those through Copilot CLI user or device-managed settings.
 3. Switch the live preview between generated JSON and a plain-English summary. Copy the summary as Markdown, or review contextual policy notes and validation before downloading or copying the JSON.
-4. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
+4. Replacing an existing file? Use **Compare** (in the header or on the Review step) to diff the current file against the proposed one. Paste, upload, or use the builder's settings for either side. The report lists each added, removed, or changed setting by section, labels it as tightening, loosening, or neutral for developers with an impact note, flags invalid JSON and unrecognized keys, and can be copied as Markdown for a change request.
+5. Commit it to `copilot/managed-settings.json` in your enterprise's `.github-private` repository.
 
 Progress, theme (system / light / dark), and dismissed policy notes are saved in `localStorage`. Nothing is uploaded.
 
@@ -24,7 +25,7 @@ Progress, theme (system / light / dark), and dismissed policy notes are saved in
 | --- | --- |
 | `index.html` | App shell |
 | `css/styles.css` | Design tokens (black/charcoal palette, light & dark themes) and components |
-| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing |
+| `js/settings-core.js` | Pure logic: state → JSON, JSON → state, validation, presets, model list parsing, semantic file comparison |
 | `js/models-snapshot.js` | Offline fallback list of supported models |
 | `js/whats-new.js` | Changelog behind the "What's new" banner and "New" badges |
 | `js/app.js` | Wizard UI |

@@ -330,3 +330,68 @@ test("js/whats-new.js entries are valid", () => {
   assert.deepEqual(EMS.validateWhatsNew(entries), []);
   assert.deepEqual(EMS.validateWhatsNew([{ date: "10/27/2026", type: "news" }]).length, 3);
 });
+
+test("compareSettings ignores key order and whitespace", () => {
+  const before = JSON.stringify(DOCS_EXAMPLE);
+  const reordered = JSON.stringify(Object.fromEntries(Object.entries(DOCS_EXAMPLE).reverse()), null, 4);
+  const r = EMS.compareSettings(before, reordered);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.changes, []);
+  assert.deepEqual(r.unknown, []);
+  assert.match(EMS.compareMarkdown(r), /No differences/);
+});
+
+test("compareSettings reports list items and tightened or loosened effects", () => {
+  const r = EMS.compareSettings(
+    { permissions: { deny: ["Shell(rm -rf *)", "Read(~/.ssh/**)"] }, features: { computerUse: false } },
+    { permissions: { deny: ["Read(~/.ssh/**)", "Shell(curl *)"], disableBypassPermissionsMode: "disable" }, allowedMcpServers: [{ serverUrl: "https://mcp.example.com/*" }] }
+  );
+  const find = (path, effect) => r.changes.find((c) => c.path === path && c.effect === effect);
+  const denyAdded = find("permissions.deny", "tightened");
+  assert.deepEqual([denyAdded.kind, denyAdded.added, denyAdded.removed], ["changed", ["Shell(curl *)"], []]);
+  assert.deepEqual(find("permissions.deny", "loosened").removed, ["Shell(rm -rf *)"]);
+  const bypass = find("permissions.disableBypassPermissionsMode", "tightened");
+  assert.equal(bypass.kind, "added");
+  assert.equal(bypass.impact, "Bypass mode is now blocked.");
+  const mcp = find("allowedMcpServers", "tightened");
+  assert.equal(mcp.section, "MCP servers");
+  assert.match(mcp.impact, /no longer use MCP servers that aren't on the allowlist/);
+  const computer = find("features.computerUse", "loosened");
+  assert.equal(computer.kind, "removed");
+  assert.deepEqual(r.counts, { added: 2, removed: 1, changed: 2, tightened: 3, loosened: 2, neutral: 0 });
+});
+
+test("compareSettings separates overridable wrappers from values", () => {
+  const r = EMS.compareSettings({ model: { overridable: "auto" }, sandbox: { enabled: true } }, { model: "auto", sandbox: { overridable: { enabled: true } } });
+  assert.deepEqual(
+    r.changes.map((c) => [c.path, c.effect, c.label]),
+    [["model", "tightened", "Default model (team override)"], ["sandbox", "loosened", "Sandbox policy (team override)"]]
+  );
+});
+
+test("compareSettings reports invalid JSON and unrecognized keys without throwing", () => {
+  const bad = EMS.compareSettings("{ not json", "[]");
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.errors.map((e) => e.side), ["before", "after"]);
+  assert.match(bad.errors[0].message, /not valid JSON/);
+  assert.match(EMS.compareMarkdown(bad), /could not run/);
+  assert.match(EMS.compareSettings("  ", {}).errors[0].message, /empty/);
+
+  const r = EMS.compareSettings({ model: "auto" }, { model: "auto", modle: "gpt", sandbox: { enabeld: true } });
+  assert.deepEqual(r.unknown, [{ side: "after", path: "modle" }, { side: "after", path: "sandbox.enabeld" }]);
+  assert.ok(r.changes.some((c) => c.path === "modle" && c.section === "Other keys" && c.effect === "neutral"));
+});
+
+test("compareMarkdown groups changes by effect and hides header values", () => {
+  const r = EMS.compareSettings(
+    { telemetry: { endpoint: "https://a.example.com", headers: { Authorization: "Bearer old" } } },
+    { telemetry: { endpoint: "https://b.example.com", headers: { Authorization: "Bearer new" } }, permissions: { deny: ["Shell(rm *)"] } }
+  );
+  const md = EMS.compareMarkdown(r, { before: "Current", after: "Proposed" });
+  assert.match(md, /Comparing \*\*Current\*\* with \*\*Proposed\*\*/);
+  assert.match(md, /## Tightened restrictions \(1\)\n\n- \*\*Permissions › Deny rules\*\* \(Added, Tightened\)/);
+  assert.match(md, /## Neutral changes \(2\)/);
+  assert.match(md, /  - Added: `Shell\(rm \*\)`/);
+  assert.doesNotMatch(md, /Bearer/);
+  assert.doesNotMatch(md, /Loosened restrictions/);
+});

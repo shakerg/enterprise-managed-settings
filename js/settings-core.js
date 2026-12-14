@@ -941,6 +941,415 @@
     return problems;
   }
 
+  // ---------------------------------------------------------------- compare
+  const DIFF_SECTIONS = [
+    { id: "model", label: "Models", keys: ["model", "fusionTier", "autoTier"] },
+    { id: "permissions", label: "Permissions", keys: ["permissions"] },
+    { id: "access", label: "Features & access", keys: ["features", "remoteControl", "forceRemoteSettingsRefresh", "communication"] },
+    { id: "plugins", label: "Plugins", keys: ["enabledPlugins", "extraKnownMarketplaces", "strictKnownMarketplaces"] },
+    { id: "mcp", label: "MCP servers", keys: ["allowedMcpServers", "deniedMcpServers"] },
+    { id: "sandbox", label: "Sandbox", keys: ["sandbox"] },
+    { id: "telemetry", label: "Telemetry", keys: ["telemetry"] },
+  ];
+  const DIFF_OTHER = { id: "other", label: "Other keys" };
+  const DIFF_EFFECTS = ["tightened", "loosened", "neutral"];
+  const DIFF_WRAPPABLE = ["model", "fusionTier", "autoTier", "permissions.deny", "permissions.ask", "permissions.allow", "extraKnownMarketplaces", "strictKnownMarketplaces", "allowedMcpServers", "sandbox"];
+  // Recursion stops at these paths so each entry is compared as a whole.
+  const DIFF_UNITS = ["extraKnownMarketplaces.*"];
+  // Keys the builder understands even though a parse/build round trip can drop them.
+  const DIFF_KNOWN_DROPPED = ["permissions.model", "telemetry.headersProvider"];
+
+  const T = "tightened";
+  const L = "loosened";
+  const N = "neutral";
+  const rankFalse = (v) => (v === false ? 1 : 0);
+  const rankTrue = (v) => (v === true ? 1 : 0);
+  const rankPresent = (v) => (v !== undefined ? 1 : 0);
+  const both = (tighten, loosen) => ({ tighten, loosen });
+  const denyList = (label, added, removed) => ({ label, list: { add: T, remove: L }, added, removed });
+  const allowList = (label, introduce, drop, added, removed) => ({ label, list: { add: L, remove: T, introduce: T, drop: L }, introduce, drop, added, removed });
+
+  // Labels, restriction direction and impact notes, keyed by dotted path ("*" matches any one key).
+  const DIFF_RULES = {
+    model: { label: "Default model" },
+    fusionTier: { label: "Fusion effort tier" },
+    autoTier: { label: "Auto routing tier" },
+    "permissions.disableBypassPermissionsMode": { label: "Bypass (allow-all) mode", rank: rankPresent, ...both("Bypass mode is now blocked.", "Bypass mode is no longer blocked.") },
+    "permissions.disableAssistedPermissionsMode": { label: "Assisted permissions mode", rank: rankTrue, ...both("Assisted permissions mode is now blocked.", "Assisted permissions mode is no longer blocked.") },
+    "permissions.defaultMode": { label: "Default permission mode" },
+    "permissions.deny": denyList("Deny rules", (i) => `Copilot now blocks operations matching ${i}.`, (i) => `Copilot no longer blocks operations matching ${i}.`),
+    "permissions.ask": denyList("Ask rules", (i) => `Copilot now asks for approval before operations matching ${i}.`, (i) => `Copilot no longer requires fresh approval for operations matching ${i}.`),
+    "permissions.allow": {
+      label: "Allow rules",
+      list: { add: L, remove: T, introduce: (items) => (items.length ? N : T), drop: (items) => (items.length ? N : L) },
+      introduce: (i) => (i ? `Operations matching ${i} run without a prompt; all other operations now require approval.` : "An empty allow list now makes every unmatched operation require approval."),
+      drop: () => "The allow list is removed, so unmatched operations no longer require approval because of it.",
+      added: (i) => `Operations matching ${i} now run without a prompt.`,
+      removed: (i) => `Operations matching ${i} now require approval.`,
+    },
+    "features.computerUse": { label: "Computer use", rank: rankFalse, ...both("Developers can no longer enable computer use.", "Developers can choose whether to enable computer use again.") },
+    "features.browserUse": { label: "Browser use", rank: rankFalse, ...both("Developers can no longer enable browser use.", "Developers can choose whether to enable browser use again.") },
+    "remoteControl.mode": { label: "Remote control mode", rank: (v) => ({ disabled: 2, requireSSO: 1 })[v] || 0 },
+    "remoteControl.githubDotComOrganizations": { label: "Remote control SSO organizations", list: { add: L, remove: T, introduce: N, drop: N } },
+    forceRemoteSettingsRefresh: { label: "Force settings refresh", rank: rankTrue, ...both("Clients must now fetch fresh managed settings at startup.", "Clients no longer have to fetch fresh managed settings at startup.") },
+    "communication.support.url": { label: "Organization help page" },
+    "enabledPlugins.*": {
+      label: (k) => `Plugin ${k}`,
+      rank: rankFalse,
+      text: (b, a, k) => (a === false ? `Plugin ${k} is now blocked.` : a === true ? `Plugin ${k} is now required.` : `Plugin ${k} is no longer ${b === false ? "blocked" : "required"}.`),
+    },
+    "extraKnownMarketplaces.*": {
+      label: (k) => `Marketplace ${k}`,
+      rank: (v) => (v === undefined ? 1 : 0),
+      text: (b, a, k) => (b === undefined ? `Developers can now use plugins from marketplace ${k}.` : a === undefined ? `Developers can no longer use plugins from marketplace ${k}.` : `Marketplace ${k} now has a different source or update setting.`),
+    },
+    strictKnownMarketplaces: allowList(
+      "Strict marketplace allowlist",
+      (i) => (i ? `Plugins can now only be installed from ${i}.` : "Plugin installation is now completely locked down."),
+      () => "Plugin installation is no longer restricted to an allowlist of marketplaces.",
+      (i) => `Plugins can now also be installed from ${i}.`,
+      (i) => `Plugins can no longer be installed from ${i}.`
+    ),
+    allowedMcpServers: allowList(
+      "Allowed MCP servers",
+      (i) => (i ? `Developers can no longer use MCP servers that aren't on the allowlist (${i}).` : "Developers can no longer use any MCP servers except built-in defaults."),
+      () => "MCP servers are no longer restricted to an allowlist.",
+      (i) => `Developers can now use MCP servers matching ${i}.`,
+      (i) => `Developers can no longer use MCP servers matching ${i}.`
+    ),
+    deniedMcpServers: denyList("Denied MCP servers", (i) => `MCP servers matching ${i} are now blocked.`, (i) => `MCP servers matching ${i} are no longer blocked.`),
+    "sandbox.enabled": { label: "Sandboxing", rank: rankTrue, ...both("Sandboxing is now required.", "Sandboxing is no longer required.") },
+    "sandbox.failIfUnavailable": { label: "Fail if sandbox unavailable", rank: rankTrue, ...both("Execution is now blocked when the sandbox is unavailable.", "Execution is no longer blocked when the sandbox is unavailable.") },
+    "sandbox.allowBypass": { label: "Sandbox bypass", rank: rankFalse, ...both("Sandbox bypass is now prohibited.", "Sandbox bypass is no longer prohibited.") },
+    "sandbox.addCurrentWorkingDirectory": { label: "Current directory access", rank: rankFalse, ...both("The current working directory no longer gets automatic read/write access.", "The current working directory can get automatic read/write access again.") },
+    "sandbox.sandboxMcpServers": { label: "Sandbox MCP servers", rank: rankTrue, ...both("Local MCP servers must now run in the sandbox.", "Local MCP servers no longer have to run in the sandbox.") },
+    "sandbox.sandboxLspServers": { label: "Sandbox language servers", rank: rankTrue, ...both("Language servers must now run in the sandbox.", "Language servers no longer have to run in the sandbox.") },
+    "sandbox.allowDevToolAccess": { label: "Developer-tool access", rank: rankFalse, ...both("Automatic developer-tool access is now blocked.", "Automatic developer-tool access is no longer blocked.") },
+    "sandbox.learningMode": { label: "Windows learning mode", rank: (v) => (v === "deny" ? 1 : 0), ...both("Windows sandbox learning mode now enforces restrictions.", "Windows sandbox learning mode no longer enforces restrictions.") },
+    "sandbox.auth.git": { label: "Git credential injection", rank: rankFalse, ...both("Git credential injection is now blocked.", "Git credential injection is no longer blocked.") },
+    "sandbox.auth.gh": { label: "GitHub CLI credential injection", rank: rankFalse, ...both("GitHub CLI credential injection is now blocked.", "GitHub CLI credential injection is no longer blocked.") },
+    "sandbox.userPolicy.filesystem.readwritePaths": allowList(
+      "Read/write paths",
+      () => "User read/write grants are now restricted to the listed paths.",
+      () => "User read/write grants are no longer restricted.",
+      (i) => `Users can now also be granted read/write access to ${i}.`,
+      (i) => `Users can no longer be granted read/write access to ${i}.`
+    ),
+    "sandbox.userPolicy.filesystem.readonlyPaths": allowList(
+      "Read-only paths",
+      () => "User read-only grants are now restricted to the listed paths.",
+      () => "User read-only grants are no longer restricted.",
+      (i) => `Users can now also be granted read-only access to ${i}.`,
+      (i) => `Users can no longer be granted read-only access to ${i}.`
+    ),
+    "sandbox.userPolicy.filesystem.deniedPaths": denyList("Denied paths", (i) => `Access to ${i} is now blocked.`, (i) => `Access to ${i} is no longer blocked.`),
+    "sandbox.userPolicy.network.allowOutbound": { label: "Outbound network", rank: rankFalse, ...both("Outbound network access is now blocked.", "Outbound network access is no longer blocked.") },
+    "sandbox.userPolicy.network.allowLocalNetwork": { label: "Local network", rank: rankFalse, ...both("Local network access is now restricted.", "Local network access is no longer restricted.") },
+    "sandbox.userPolicy.network.proxy.url": { label: "Network proxy" },
+    "sandbox.userPolicy.seatbelt.keychainAccess": { label: "macOS Keychain access", rank: rankFalse, ...both("macOS Keychain access is now blocked.", "macOS Keychain access is no longer blocked.") },
+    "telemetry.enabled": { label: "Telemetry export" },
+    "telemetry.endpoint": { label: "Collector endpoint" },
+    "telemetry.protocol": { label: "Export protocol" },
+    "telemetry.capture.*": { label: (k) => `Capture ${k}` },
+    "telemetry.captureContent": { label: "Legacy content capture" },
+    "telemetry.lockCaptureContent": { label: "Lock content capture" },
+    "telemetry.serviceName": { label: "Service name" },
+    "telemetry.resourceAttributes.*": { label: (k) => `Resource attribute ${k}` },
+    "telemetry.headers.*": { label: (k) => `Header ${k}`, secret: true, text: (b, a, k) => (b === undefined ? `Header ${k} is now sent to the collector.` : a === undefined ? `Header ${k} is no longer sent to the collector.` : `Header ${k} has a new value.`) },
+    "telemetry.headersProvider": { label: "Dynamic headers provider" },
+    features: { label: "Features" },
+    permissions: { label: "Permissions" },
+    remoteControl: { label: "Remote control" },
+    communication: { label: "Communication" },
+    enabledPlugins: { label: "Required and blocked plugins" },
+    extraKnownMarketplaces: { label: "Additional marketplaces" },
+    sandbox: { label: "Sandbox policy" },
+    telemetry: { label: "Telemetry" },
+  };
+
+  function canonical(v) {
+    if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+    if (isObj(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+    return JSON.stringify(v);
+  }
+
+  const matchPath = (pattern, path) => {
+    const parts = pattern.split(".");
+    return parts.length === path.length && parts.every((p, i) => p === "*" || p === path[i]);
+  };
+  const getAt = (obj, path) => path.reduce((o, k) => (isObj(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), obj);
+
+  function diffRule(path) {
+    const key = Object.keys(DIFF_RULES).find((pattern) => matchPath(pattern, path));
+    return key ? DIFF_RULES[key] : null;
+  }
+
+  function diffLabel(path) {
+    const rule = diffRule(path);
+    if (!rule) return path.join(".");
+    return typeof rule.label === "function" ? rule.label(path[path.length - 1]) : rule.label;
+  }
+
+  function diffSection(path) {
+    return DIFF_SECTIONS.find((s) => s.keys.includes(path[0])) || DIFF_OTHER;
+  }
+
+  function describeItem(v) {
+    if (isObj(v) && Array.isArray(v.serverCommand)) return `serverCommand: ${formatCommand(v.serverCommand)}`;
+    if (isObj(v) && Object.keys(v).length === 1 && typeof v[Object.keys(v)[0]] !== "object") return `${Object.keys(v)[0]}: ${v[Object.keys(v)[0]]}`;
+    if (isObj(v) || Array.isArray(v)) return JSON.stringify(JSON.parse(canonical(v)));
+    return String(v);
+  }
+
+  function describeValue(v) {
+    if (v === undefined) return null;
+    if (Array.isArray(v)) return v.length ? v.map(describeItem).join(", ") : "[] (empty list)";
+    if (isObj(v)) return Object.keys(v).length ? JSON.stringify(JSON.parse(canonical(v))) : "{} (empty)";
+    return typeof v === "string" ? v : JSON.stringify(v);
+  }
+
+  // Reads one side of a comparison. Returns { value } or { error }.
+  function readSide(input, name) {
+    let value = input;
+    if (typeof input === "string") {
+      if (!input.trim()) return { error: `${name} file is empty. Paste or upload a file, or enter {} to compare against no settings.` };
+      try {
+        value = JSON.parse(input);
+      } catch (err) {
+        return { error: `${name} file is not valid JSON: ${err.message}` };
+      }
+    }
+    if (!isObj(value)) return { error: `${name} file must contain a JSON object, like { "model": "auto" }.` };
+    return { value };
+  }
+
+  // Splits overridable wrappers out of the settings so values and team-override flags are compared separately.
+  function normalizeForDiff(src) {
+    const out = JSON.parse(JSON.stringify(src));
+    if (out.model === undefined && isObj(out.permissions) && out.permissions.model !== undefined) out.model = out.permissions.model;
+    if (isObj(out.permissions)) delete out.permissions.model;
+    const overridable = {};
+    DIFF_WRAPPABLE.forEach((dotted) => {
+      const path = dotted.split(".");
+      const parent = path.length > 1 ? getAt(out, path.slice(0, -1)) : out;
+      const key = path[path.length - 1];
+      if (!isObj(parent) || parent[key] === undefined) return;
+      const u = unwrap(parent[key]);
+      parent[key] = u.value;
+      overridable[dotted] = u.overridable;
+    });
+    return { settings: out, overridable };
+  }
+
+  function flattenForDiff(obj, path = [], out = new Map()) {
+    const isUnit = DIFF_UNITS.some((pattern) => matchPath(pattern, path));
+    if (path.length && (isUnit || !isObj(obj) || !Object.keys(obj).length)) {
+      out.set(JSON.stringify(path), { path, value: obj });
+      return out;
+    }
+    Object.keys(obj).forEach((k) => flattenForDiff(obj[k], path.concat(k), out));
+    return out;
+  }
+
+  // Keys the builder drops on a parse/build round trip, so new settings in settings-core are recognized automatically.
+  function unrecognizedKeys(raw) {
+    let built;
+    try {
+      built = buildSettings(parseSettings(raw));
+    } catch (err) {
+      return [];
+    }
+    const out = [];
+    const walk = (r, b, path) => {
+      Object.keys(r).forEach((k) => {
+        const p = path.concat(k);
+        const dotted = p.join(".");
+        if (DIFF_KNOWN_DROPPED.includes(dotted)) return;
+        const rv = r[k];
+        if (!isObj(b) || !Object.prototype.hasOwnProperty.call(b, k)) {
+          if (!(isObj(rv) && !Object.keys(rv).length)) out.push(dotted);
+          return;
+        }
+        if (isObj(rv) && isObj(b[k])) walk(rv, b[k], p);
+      });
+    };
+    walk(raw, built, []);
+    return out;
+  }
+
+  function effectOf(spec, items) {
+    return typeof spec === "function" ? spec(items) : spec;
+  }
+
+  // Semantic diff of two managed-settings files (JSON strings or objects).
+  // Key order and whitespace are ignored; lists are compared as sets of items.
+  function compareSettings(beforeInput, afterInput) {
+    const before = readSide(beforeInput, "Before");
+    const after = readSide(afterInput, "After");
+    const errors = [];
+    if (before.error) errors.push({ side: "before", message: before.error });
+    if (after.error) errors.push({ side: "after", message: after.error });
+    const counts = { added: 0, removed: 0, changed: 0, tightened: 0, loosened: 0, neutral: 0 };
+    if (errors.length) return { ok: false, errors, unknown: [], changes: [], counts };
+
+    const unknown = [
+      ...unrecognizedKeys(before.value).map((path) => ({ side: "before", path })),
+      ...unrecognizedKeys(after.value).map((path) => ({ side: "after", path })),
+    ];
+    const b = normalizeForDiff(before.value);
+    const a = normalizeForDiff(after.value);
+    const bFlat = flattenForDiff(b.settings);
+    const aFlat = flattenForDiff(a.settings);
+    const changes = [];
+
+    const push = (path, kind, effect, impact, extra = {}) => {
+      const section = diffSection(path);
+      changes.push({
+        path: path.join("."),
+        sectionId: section.id,
+        section: section.label,
+        label: diffLabel(path),
+        kind,
+        effect,
+        impact,
+        before: null,
+        after: null,
+        added: [],
+        removed: [],
+        ...extra,
+      });
+    };
+
+    const keys = new Set([...bFlat.keys(), ...aFlat.keys()]);
+    keys.forEach((id) => {
+      const path = JSON.parse(id);
+      const bv = bFlat.has(id) ? bFlat.get(id).value : undefined;
+      const av = aFlat.has(id) ? aFlat.get(id).value : undefined;
+      if (canonical(bv) === canonical(av)) return;
+      const rule = diffRule(path) || {};
+      const label = diffLabel(path);
+      const last = path[path.length - 1];
+      const kind = bv === undefined ? "added" : av === undefined ? "removed" : "changed";
+      const show = (v) => (v === undefined ? null : rule.secret ? "(hidden)" : describeValue(v));
+
+      if (Array.isArray(bv) || Array.isArray(av)) {
+        const bItems = Array.isArray(bv) ? bv : [];
+        const aItems = Array.isArray(av) ? av : [];
+        const bKeys = bItems.map(canonical);
+        const aKeys = aItems.map(canonical);
+        const added = aItems.filter((v, i) => !bKeys.includes(aKeys[i])).map(describeItem);
+        const removed = bItems.filter((v, i) => !aKeys.includes(bKeys[i])).map(describeItem);
+        const list = rule.list || { add: N, remove: N };
+        const join = (items) => items.join(", ");
+        const base = { before: show(bv), after: show(av) };
+        if (kind === "added") {
+          const effect = list.introduce !== undefined ? effectOf(list.introduce, aItems) : added.length ? list.add : N;
+          const impact = rule.introduce ? rule.introduce(join(added)) : added.length && rule.added ? rule.added(join(added)) : `${label} is now managed${added.length ? `: ${join(added)}` : " with an empty list"}.`;
+          return push(path, kind, effect, impact, { ...base, added });
+        }
+        if (kind === "removed") {
+          const effect = list.drop !== undefined ? effectOf(list.drop, bItems) : removed.length ? list.remove : N;
+          const impact = rule.drop ? rule.drop(join(removed)) : removed.length && rule.removed ? rule.removed(join(removed)) : `${label} is no longer managed.`;
+          return push(path, kind, effect, impact, { ...base, removed });
+        }
+        if (!Array.isArray(bv) || !Array.isArray(av)) return push(path, kind, N, `${label} changes from ${show(bv)} to ${show(av)}.`, base);
+        if (!added.length && !removed.length) return push(path, kind, N, `${label} has the same items with different duplicates.`, base);
+        const addText = added.length ? (rule.added ? rule.added(join(added)) : `Added to ${label}: ${join(added)}.`) : "";
+        const removeText = removed.length ? (rule.removed ? rule.removed(join(removed)) : `Removed from ${label}: ${join(removed)}.`) : "";
+        if (added.length && removed.length && list.add !== list.remove) {
+          push(path, kind, list.add, addText, { ...base, added });
+          return push(path, kind, list.remove, removeText, { ...base, removed });
+        }
+        const effect = added.length ? list.add : list.remove;
+        return push(path, kind, effect, [addText, removeText].filter(Boolean).join(" "), { ...base, added, removed });
+      }
+
+      let effect = N;
+      if (rule.rank) {
+        const d = rule.rank(av) - rule.rank(bv);
+        effect = d > 0 ? T : d < 0 ? L : N;
+      }
+      let impact;
+      if (rule.text) impact = rule.text(bv, av, last);
+      else if (effect === T && rule.tighten) impact = rule.tighten;
+      else if (effect === L && rule.loosen) impact = rule.loosen;
+      else if (kind === "added") impact = `${label} is now set to ${show(av)}.`;
+      else if (kind === "removed") impact = `${label} is no longer set (was ${show(bv)}); clients use their default.`;
+      else impact = `${label} changes from ${show(bv)} to ${show(av)}.`;
+      push(path, kind, effect, impact, { before: show(bv), after: show(av) });
+    });
+
+    DIFF_WRAPPABLE.forEach((dotted) => {
+      if (!(dotted in b.overridable) || !(dotted in a.overridable)) return;
+      const was = b.overridable[dotted];
+      const now = a.overridable[dotted];
+      if (was === now) return;
+      const path = dotted.split(".");
+      const label = diffLabel(path);
+      push(path, "changed", now ? L : T, now ? `Teams can now override ${label}.` : `Teams can no longer override ${label}; the enterprise value is enforced.`, {
+        label: `${label} (team override)`,
+        before: was ? "overridable" : "enforced",
+        after: now ? "overridable" : "enforced",
+      });
+    });
+
+    const order = (c) => {
+      const i = DIFF_SECTIONS.findIndex((s) => s.id === c.sectionId);
+      return i < 0 ? DIFF_SECTIONS.length : i;
+    };
+    changes.sort((x, y) => order(x) - order(y) || (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+    changes.forEach((c) => {
+      counts[c.kind]++;
+      counts[c.effect]++;
+    });
+    return { ok: true, errors: [], unknown, changes, counts };
+  }
+
+  function mdCode(value) {
+    const text = String(value == null ? "" : value).replace(/[\r\n]+/g, " ");
+    const runs = [...text.matchAll(/`+/g)].map((m) => m[0].length);
+    const fence = "`".repeat(Math.max(1, ...runs.map((n) => n + 1)));
+    const pad = /^ | $|`/.test(text) ? " " : "";
+    return `${fence}${pad}${text}${pad}${fence}`;
+  }
+
+  const DIFF_KIND_LABELS = { added: "Added", removed: "Removed", changed: "Changed" };
+  const DIFF_EFFECT_LABELS = { tightened: "Tightened", loosened: "Loosened", neutral: "Neutral" };
+  const DIFF_EFFECT_HEADINGS = { tightened: "Tightened restrictions", loosened: "Loosened restrictions", neutral: "Neutral changes" };
+
+  // Markdown report of a compareSettings result, for pasting into a change request.
+  function compareMarkdown(result, { before = "Before", after = "After" } = {}) {
+    const lines = ["# Managed settings change report", "", `Comparing **${before}** with **${after}**.`, ""];
+    if (!result.ok) {
+      lines.push("The comparison could not run:", "", ...result.errors.map((e) => `- ${e.message}`));
+      return lines.join("\n");
+    }
+    const c = result.counts;
+    const total = result.changes.length;
+    if (!total) lines.push("No differences: both files apply the same settings.");
+    else lines.push(`**${total} ${total === 1 ? "change" : "changes"}:** ${c.tightened} tightened, ${c.loosened} loosened, ${c.neutral} neutral (${c.added} added, ${c.removed} removed, ${c.changed} changed).`);
+    DIFF_EFFECTS.forEach((effect) => {
+      const group = result.changes.filter((ch) => ch.effect === effect);
+      if (!group.length) return;
+      lines.push("", `## ${DIFF_EFFECT_HEADINGS[effect]} (${group.length})`, "");
+      group.forEach((ch) => {
+        lines.push(`- **${ch.section} › ${ch.label}** (${DIFF_KIND_LABELS[ch.kind]}, ${DIFF_EFFECT_LABELS[ch.effect]}): ${ch.impact}`);
+        if (ch.added.length || ch.removed.length) {
+          if (ch.added.length) lines.push(`  - Added: ${ch.added.map(mdCode).join(", ")}`);
+          if (ch.removed.length) lines.push(`  - Removed: ${ch.removed.map(mdCode).join(", ")}`);
+        } else {
+          if (ch.before !== null) lines.push(`  - Before: ${mdCode(ch.before)}`);
+          if (ch.after !== null) lines.push(`  - After: ${mdCode(ch.after)}`);
+        }
+      });
+    });
+    if (result.unknown.length) {
+      lines.push("", "## Unrecognized keys", "", "These keys aren't recognized by the builder, or have values it ignores. Check them for typos:", "");
+      result.unknown.forEach((u) => lines.push(`- ${u.side === "before" ? before : after}: ${mdCode(u.path)}`));
+    }
+    return lines.join("\n");
+  }
+
   return {
     UNSET,
     RULE_SELECTORS,
@@ -968,5 +1377,8 @@
     unseenEntries,
     recentHighlights,
     validateWhatsNew,
+    DIFF_EFFECTS,
+    compareSettings,
+    compareMarkdown,
   };
 });

@@ -8,6 +8,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Compare two settings files before rollout",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Set the default Fusion effort tier",
     "step": "model",
     "key": "fusionTier"
