@@ -6,11 +6,37 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
-    "date": "2026-11-21",
+    "date": "2026-12-14",
     "type": "setting",
     "title": "Restrict standalone customization categories to plugins or managed settings",
     "step": "plugins",
     "key": "strictPluginOnlyCustomization"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
+    "title": "Set the default Fusion effort tier",
+    "step": "model",
+    "key": "fusionTier"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
+    "title": "Control browser use",
+    "step": "access",
+    "key": "features.browserUse"
+  },
+  {
+    "date": "2026-12-12",
+    "type": "model",
+    "title": "1 model added: gpt-6.3-astra",
+    "step": "model"
+  },
+  {
+    "date": "2026-12-02",
+    "type": "model",
+    "title": "1 removed: claude-opus-4.8-fast",
+    "step": "model"
   },
   {
     "date": "2026-11-19",

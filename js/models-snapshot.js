@@ -1,7 +1,7 @@
 /* Offline fallback for the model pick list. Generated from the GitHub docs
    "Supported AI models in Copilot" table; the app refreshes it live when online. */
 window.EMS_MODELS_SNAPSHOT = {
-  "fetchedAt": "2026-11-19",
+  "fetchedAt": "2026-12-12",
   "models": [
     {
       "id": "gpt-5.3-codex",
@@ -70,6 +70,12 @@ window.EMS_MODELS_SNAPSHOT = {
       "status": "GA"
     },
     {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "provider": "OpenAI",
+      "status": "GA"
+    },
+    {
       "id": "claude-fable-5",
       "name": "Claude Fable 5",
       "provider": "Anthropic",
@@ -102,12 +108,6 @@ window.EMS_MODELS_SNAPSHOT = {
     {
       "id": "claude-opus-4.8",
       "name": "Claude Opus 4.8",
-      "provider": "Anthropic",
-      "status": "GA"
-    },
-    {
-      "id": "claude-opus-4.8-fast",
-      "name": "Claude Opus 4.8 (fast mode) (preview)",
       "provider": "Anthropic",
       "status": "GA"
     },
