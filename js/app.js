@@ -127,8 +127,10 @@
     rules: [1, 1, 1, 1, 0],
     defaultMode: [1, 1, 1, 0, 0],
     computerUse: [1, 0, 1, 0, 0],
+    browserUse: [1, 1, 1, 0, 1],
     supportUrl: [1, 0, 0, 0, 0],
     model: [1, 1, 1, 1, 0],
+    fusionTier: [1, 1, 1, 0, 1],
     autoTier: [1, 1, 0, 0, 0],
     plugins: [1, 1, 1, 0, 1],
     telemetry: [1, 1, 1, 0, 1],
@@ -141,10 +143,10 @@
 
   const STEPS = [
     { id: "welcome", label: "Get started", render: renderWelcome },
-    { id: "model", label: "Models", render: renderModel, keys: ["model", "autoTier"] },
+    { id: "model", label: "Models", render: renderModel, keys: ["model", "fusionTier", "autoTier"] },
     { id: "permissions", label: "Permissions", render: renderPermissions, keys: ["permissions"] },
     { id: "access", label: "Features & access", render: renderAccess, keys: ["features", "remoteControl", "forceRemoteSettingsRefresh", "communication"] },
-    { id: "plugins", label: "Plugins", render: renderPlugins, keys: ["enabledPlugins", "extraKnownMarketplaces", "strictKnownMarketplaces"] },
+    { id: "plugins", label: "Plugins", render: renderPlugins, keys: ["enabledPlugins", "extraKnownMarketplaces", "strictKnownMarketplaces", "strictPluginOnlyCustomization"] },
     { id: "mcp", label: "MCP servers", render: renderMcp, keys: ["allowedMcpServers", "deniedMcpServers"] },
     { id: "sandbox", label: "Sandbox", render: renderSandbox, keys: ["sandbox"] },
     { id: "telemetry", label: "Telemetry", render: renderTelemetry, keys: ["telemetry"] },
@@ -377,6 +379,7 @@
 
   function renderModel() {
     const m = state.model;
+    const f = state.fusionTier;
     const t = state.autoTier;
     return `
       ${header(null, "Models", "Set the default model and Auto routing tier for new conversations. Users can still pick a different model per conversation.")}
@@ -390,6 +393,24 @@
         toggle: { path: "model.managed", checked: m.managed },
         body: modelPicker(),
         overridable: { path: "model.overridable", checked: m.overridable },
+      })}
+      ${card({
+        title: "Fusion effort tier",
+        key: "fusionTier",
+        desc: 'Default effort level when the selected model is <code>fusion</code>. Values are <code>standard</code>, <code>high</code>, <code>max</code>, or <code>unmanaged</code>. Requires Copilot CLI 1.0.104-3+, VS Code 1.144.0+, Copilot app 1.1.33-4+, or JetBrains plugin 1.21.0+.',
+        sup: "fusionTier",
+        toggle: { path: "fusionTier.managed", checked: f.managed },
+        body: selectField(
+          "fusionTier.value",
+          [
+            ["standard", "standard"],
+            ["high", "high"],
+            ["max", "max"],
+            ["unmanaged", "unmanaged (users and repositories choose)"],
+          ],
+          { label: "Effort tier" }
+        ),
+        overridable: { path: "fusionTier.overridable", checked: f.overridable },
       })}
       ${card({
         title: "Auto routing tier",
@@ -531,6 +552,13 @@
         body: `<div>${tri("features.computerUse", state.features.computerUse, ["Not set", "Allow", "Block"])}</div>`,
       })}
       ${card({
+        title: "Browser use",
+        key: "features.browserUse",
+        desc: "This setting is in public preview and subject to change. Set to <strong>Block</strong> to stop users from enabling browser use. Local settings can't override it. <strong>Allow</strong> or <strong>Not set</strong> leaves it up to users.",
+        sup: "browserUse",
+        body: `<div>${tri("features.browserUse", state.features.browserUse, ["Not set", "Allow", "Block"])}</div>`,
+      })}
+      ${card({
         title: "Remote control",
         key: "remoteControl",
         desc: "Restricts whether sessions hosted on this device can be remotely controlled. Doesn't affect controlling sessions hosted on other devices.",
@@ -587,6 +615,14 @@
     const ep = state.enabledPlugins;
     const xm = state.extraKnownMarketplaces;
     const sm = state.strictKnownMarketplaces;
+    const spc = state.strictPluginOnlyCustomization;
+    const customizationCategories = [
+      ["skills", "Agent skills"],
+      ["agents", "Custom agents"],
+      ["hooks", "Hooks"],
+      ["mcp", "MCP servers"],
+      ["extensions", "Executable Copilot extensions (including canvas providers; not VS Code Marketplace extensions)"],
+    ];
     return `
       ${header(null, "Plugins &amp; marketplaces", "Require or block specific plugins, add approved marketplaces, and restrict where plugins can be installed from.")}
       ${stepIssuesHtml("plugins")}
@@ -640,6 +676,23 @@
           <div><button type="button" class="btn btn-sm" data-action="add-item" data-path="strictKnownMarketplaces.items" data-template="strict">${icon("plus")}Add allowed marketplace</button></div>`,
         overridable: { path: "strictKnownMarketplaces.overridable", checked: sm.overridable },
       })}
+      ${card({
+        title: "Customization source restrictions",
+        key: "strictPluginOnlyCustomization",
+        desc: "Require selected customization categories to come from eligible plugins or managed settings. This controls their source without disabling the capabilities.",
+        sup: "plugins",
+        toggle: { path: "strictPluginOnlyCustomization.managed", checked: spc.managed },
+        body: `${selectField("strictPluginOnlyCustomization.mode", [
+          ["all", "Restrict all categories (true)"],
+          ["selected", "Choose categories (array)"],
+          ["none", "No restrictions from this setting (false)"],
+        ], { label: "Restriction", rerender: true })}
+        ${spc.mode === "selected" ? `<div class="item-list">${customizationCategories
+          .map(([category, label]) => `<div class="tri-row"><div class="tri-row-text"><div class="label"><code>${category}</code></div><div class="hint">${label}</div></div>${switchCtl(`strictPluginOnlyCustomization.categories.${category}`, !!spc.categories[category], `Restrict<span class="sr-only"> ${category}</span>`, { muted: true })}</div>`)
+          .join("")}</div>` : ""}
+        <p class="hint">Restrictions from server-managed, device-managed, and policy-helper settings combine; any source can keep a category restricted. Device-managed settings include native MDM policies and deployed <code>managed-settings.json</code> files. Enterprise-team overrides apply only when an applicable replacement exists and cannot relax unwrapped enterprise or device-managed restrictions. In VS Code, this applies only to Copilot sessions using Agent Host; do not rely on it for other session types.</p>`,
+        overridable: { path: "strictPluginOnlyCustomization.overridable", checked: spc.overridable },
+      })}
     `;
   }
 
@@ -664,9 +717,10 @@
     const a = state.allowedMcpServers;
     const d = state.deniedMcpServers;
     return `
-      ${header(null, "MCP servers", "Allowlist and denylist Model Context Protocol servers. Deny always wins over allow. First-party Copilot servers can't be blocked.")}
+      ${header(null, "MCP servers", "Allowlist and denylist Model Context Protocol servers. Deny always wins over allow. Trusted first-party servers are exempt from these lists.")}
       ${stepIssuesHtml("mcp")}
       ${policyNotesHtml("mcp")}
+      ${callout("info", "In Copilot CLI, set <code>allowManagedMcpServersOnly</code> to <code>true</code> in MDM managed settings to limit eligible servers to the managed allowlist, servers from managed or force-enabled plugins, and fixed managed-MCP deployments. User or workspace allowlists cannot broaden that policy; <code>deniedMcpServers</code> still applies. The account's Copilot MCP policy still applies to trusted first-party servers. If that policy disables MCP, the built-in GitHub MCP server does not start.")}
       ${card({
         title: "Matcher reference",
         body: `<div style="display:grid; gap:6px; font-size: var(--fs-sm); color: var(--text-muted)">
@@ -687,7 +741,7 @@
       ${card({
         title: "Denied MCP servers",
         key: "deniedMcpServers",
-        desc: "Servers that are always blocked, even if they match the allowlist.",
+        desc: "Servers that are always blocked, even if they match the allowlist. Trusted first-party servers are exempt from these deny rules; Copilot CLI account policy still applies to them.",
         sup: "mcp",
         toggle: { path: "deniedMcpServers.managed", checked: d.managed },
         body: mcpList("deniedMcpServers.items"),

@@ -17,6 +17,7 @@
   const MARKETPLACE_SOURCES = ["github", "git", "directory"];
   const STRICT_SOURCES = ["github", "git", "url", "npm", "file", "directory", "hostPattern", "pathPattern"];
   const MCP_MATCHERS = ["serverUrl", "serverCommand", "serverName"];
+  const STRICT_PLUGIN_CUSTOMIZATIONS = ["skills", "agents", "hooks", "mcp", "extensions"];
   const POLICY_GUIDANCE = [
     {
       id: "models",
@@ -63,6 +64,7 @@
   function defaultState() {
     return {
       model: { managed: false, value: "auto", overridable: false },
+      fusionTier: { managed: false, value: "standard", overridable: false },
       autoTier: { managed: false, value: "balance", overridable: false },
       permissions: {
         disableBypassPermissionsMode: false,
@@ -72,13 +74,19 @@
         ask: { managed: false, overridable: false, rules: [] },
         allow: { managed: false, overridable: false, rules: [] },
       },
-      features: { computerUse: UNSET },
+      features: { computerUse: UNSET, browserUse: UNSET },
       communication: { supportUrl: "" },
       forceRemoteSettingsRefresh: false,
       remoteControl: { managed: false, mode: "requireSSO", orgs: [] },
       enabledPlugins: { managed: false, items: [] }, // {key, enabled}
       extraKnownMarketplaces: { managed: false, overridable: false, items: [] }, // {name, source:{...}, autoUpdate}
       strictKnownMarketplaces: { managed: false, overridable: false, items: [] }, // source objects
+      strictPluginOnlyCustomization: {
+        managed: false,
+        overridable: false,
+        mode: "selected",
+        categories: Object.fromEntries(STRICT_PLUGIN_CUSTOMIZATIONS.map((category) => [category, false])),
+      },
       allowedMcpServers: { managed: false, overridable: false, items: [] }, // {type, value}
       deniedMcpServers: { managed: false, items: [] },
       sandbox: {
@@ -141,6 +149,13 @@
   function unwrap(v) {
     if (isObj(v) && Object.keys(v).length === 1 && "overridable" in v) return { value: v.overridable, overridable: true };
     return { value: v, overridable: false };
+  }
+
+  function strictCustomizationCategories(customization) {
+    const categories = customization.categories || {};
+    return STRICT_PLUGIN_CUSTOMIZATIONS.filter((category) => categories[category]).concat(
+      Object.keys(categories).filter((category) => !STRICT_PLUGIN_CUSTOMIZATIONS.includes(category) && categories[category])
+    );
   }
 
   function setIf(obj, key, val) {
@@ -207,9 +222,11 @@
 
     const features = {};
     setIf(features, "computerUse", tri(s.features.computerUse));
+    setIf(features, "browserUse", tri(s.features.browserUse));
     if (Object.keys(features).length) out.features = features;
 
     if (s.model.managed && clean(s.model.value)) out.model = wrap(clean(s.model.value), s.model.overridable);
+    if (s.fusionTier.managed && s.fusionTier.value) out.fusionTier = wrap(s.fusionTier.value, s.fusionTier.overridable);
     if (s.autoTier.managed && s.autoTier.value) out.autoTier = wrap(s.autoTier.value, s.autoTier.overridable);
     if (clean(s.communication.supportUrl))
       out.communication = { support: { url: clean(s.communication.supportUrl) } };
@@ -246,6 +263,18 @@
 
     if (s.strictKnownMarketplaces.managed) {
       out.strictKnownMarketplaces = wrap(s.strictKnownMarketplaces.items.map(buildSource), s.strictKnownMarketplaces.overridable);
+    }
+
+    const strictCustomizations = s.strictPluginOnlyCustomization;
+    if (strictCustomizations.managed) {
+      out.strictPluginOnlyCustomization = wrap(
+        strictCustomizations.mode === "all"
+          ? true
+          : strictCustomizations.mode === "none"
+            ? false
+            : strictCustomizationCategories(strictCustomizations),
+        strictCustomizations.overridable
+      );
     }
 
     const t = s.telemetry;
@@ -378,6 +407,7 @@
     const plugins = s.enabledPlugins;
     const extra = s.extraKnownMarketplaces;
     const strict = s.strictKnownMarketplaces;
+    const strictCustomizations = s.strictPluginOnlyCustomization;
     const pluginLines = [
       !plugins.managed
         ? ""
@@ -394,6 +424,15 @@
         : strict.items.length
           ? `Plugin installation is restricted to these marketplaces: ${strict.items.map(source).join("; ")}.${strict.overridable ? teamDefault : ""}`
           : `Plugin installation is locked to no listed marketplaces.${strict.overridable ? teamDefault : ""}`,
+      !strictCustomizations.managed
+        ? ""
+        : strictCustomizations.mode === "all"
+          ? `Standalone customizations are restricted for all supported categories.${strictCustomizations.overridable ? teamDefault : ""}`
+          : strictCustomizations.mode === "none"
+            ? `This setting adds no standalone customization restrictions.${strictCustomizations.overridable ? teamDefault : ""}`
+            : strictCustomizationCategories(strictCustomizations).length
+              ? `Standalone customizations are restricted for these categories: ${strictCustomizationCategories(strictCustomizations).map(code).join(", ")}.${strictCustomizations.overridable ? teamDefault : ""}`
+              : `No standalone customization categories are restricted.${strictCustomizations.overridable ? teamDefault : ""}`,
     ];
 
     const sandbox = s.sandbox;
@@ -485,6 +524,17 @@
         s.model.overridable
       ),
       configured(
+        s.fusionTier.managed,
+        s.fusionTier.managed
+          ? s.fusionTier.value === "unmanaged"
+            ? "Fusion effort tier is left to users and repositories."
+            : s.fusionTier.overridable
+              ? `New Fusion model selections default to the ${code(s.fusionTier.value)} effort tier.`
+              : `New Fusion model selections use the ${code(s.fusionTier.value)} effort tier; users and repositories cannot override it.`
+          : "",
+        s.fusionTier.overridable
+      ),
+      configured(
         s.autoTier.managed,
         s.autoTier.managed
           ? s.autoTier.value === "unmanaged"
@@ -501,6 +551,11 @@
         ? "Users choose whether to enable computer use."
         : s.features.computerUse === "false"
           ? "Users cannot enable computer use."
+          : "",
+      s.features.browserUse === "true"
+        ? "Users choose whether to enable browser use."
+        : s.features.browserUse === "false"
+          ? "Users cannot enable browser use."
           : "",
       !s.remoteControl.managed
         ? ""
@@ -549,7 +604,10 @@
     const src = typeof json === "string" ? JSON.parse(json) : json;
     if (!isObj(src)) throw new Error("managed-settings.json must contain a JSON object.");
 
-    if (isObj(src.features) && "computerUse" in src.features) s.features.computerUse = toTri(src.features.computerUse);
+    if (isObj(src.features)) {
+      if ("computerUse" in src.features) s.features.computerUse = toTri(src.features.computerUse);
+      if ("browserUse" in src.features) s.features.browserUse = toTri(src.features.browserUse);
+    }
 
     // Legacy: permissions.model is read when top-level model is absent.
     let modelRaw = src.model;
@@ -557,6 +615,10 @@
     if (modelRaw !== undefined) {
       const u = unwrap(modelRaw);
       s.model = { managed: true, value: String(u.value), overridable: u.overridable };
+    }
+    if (src.fusionTier !== undefined) {
+      const u = unwrap(src.fusionTier);
+      s.fusionTier = { managed: true, value: String(u.value), overridable: u.overridable };
     }
     if (src.autoTier !== undefined) {
       const u = unwrap(src.autoTier);
@@ -594,6 +656,20 @@
     if (src.strictKnownMarketplaces !== undefined) {
       const u = unwrap(src.strictKnownMarketplaces);
       s.strictKnownMarketplaces = { managed: true, overridable: u.overridable, items: (Array.isArray(u.value) ? u.value : []).map(parseSource) };
+    }
+
+    if (src.strictPluginOnlyCustomization !== undefined) {
+      const u = unwrap(src.strictPluginOnlyCustomization);
+      const customization = s.strictPluginOnlyCustomization;
+      customization.managed = true;
+      customization.overridable = u.overridable;
+      if (typeof u.value === "boolean") customization.mode = u.value ? "all" : "none";
+      else if (Array.isArray(u.value)) {
+        customization.mode = "selected";
+        u.value.forEach((category) => {
+          customization.categories[String(category)] = true;
+        });
+      } else customization.mode = "invalid";
     }
 
     if (isObj(src.telemetry)) {
@@ -704,6 +780,8 @@
     const add = (level, step, message) => issues.push({ level, step, message });
 
     if (s.model.managed && !clean(s.model.value)) add("error", "model", "Default model is managed but has no value.");
+    if (s.fusionTier.managed && s.model.managed && clean(s.model.value) !== "fusion")
+      add("info", "model", 'fusionTier only applies when the selected model is "fusion".');
     if (s.autoTier.managed && s.model.managed && clean(s.model.value) !== "auto")
       add("info", "model", 'autoTier only applies when the selected model is "auto".');
 
@@ -753,6 +831,15 @@
       if (!s.strictKnownMarketplaces.items.length)
         add("warning", "plugins", "strictKnownMarketplaces is an empty array: plugin installation is completely locked down.");
       s.strictKnownMarketplaces.items.forEach((i, idx) => sourceIssues(i, `Strict marketplace #${idx + 1}`).forEach((m) => add("error", "plugins", m)));
+    }
+    if (s.strictPluginOnlyCustomization.managed) {
+      const customization = s.strictPluginOnlyCustomization;
+      if (!["all", "none", "selected"].includes(customization.mode))
+        add("error", "plugins", "strictPluginOnlyCustomization must be true, false, or an array of supported categories.");
+      if (customization.mode === "selected") Object.keys(customization.categories).forEach((category) => {
+        if (customization.categories[category] && !STRICT_PLUGIN_CUSTOMIZATIONS.includes(category))
+          add("error", "plugins", `strictPluginOnlyCustomization category "${category}" is not supported.`);
+      });
     }
 
     const checkMcp = (list, label) =>
@@ -815,10 +902,12 @@
   function hasOverridable(s) {
     return !!(
       (s.model.managed && s.model.overridable) ||
+      (s.fusionTier.managed && s.fusionTier.overridable) ||
       (s.autoTier.managed && s.autoTier.overridable) ||
       ["deny", "ask", "allow"].some((k) => s.permissions[k].managed && s.permissions[k].overridable) ||
       (s.extraKnownMarketplaces.managed && s.extraKnownMarketplaces.overridable) ||
       (s.strictKnownMarketplaces.managed && s.strictKnownMarketplaces.overridable) ||
+      (s.strictPluginOnlyCustomization.managed && s.strictPluginOnlyCustomization.overridable) ||
       (s.allowedMcpServers.managed && s.allowedMcpServers.overridable) ||
       (s.sandbox.managed && s.sandbox.overridable)
     );

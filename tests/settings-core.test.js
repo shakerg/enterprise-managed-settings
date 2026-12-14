@@ -7,7 +7,7 @@ const EMS = isNode ? require("../js/settings-core.js") : window.EMS;
 
 // Example configuration from the GitHub docs reference page.
 const DOCS_EXAMPLE = {
-  features: { computerUse: false },
+  features: { computerUse: false, browserUse: false },
   model: "auto",
   autoTier: "intelligence",
   communication: { support: { url: "https://example.com/copilot-help" } },
@@ -138,6 +138,22 @@ test("docs example round-trips through parse -> build", () => {
   assert.deepEqual(out, DOCS_EXAMPLE);
 });
 
+test("browser use and Fusion effort tier round-trip", () => {
+  const src = { features: { browserUse: false }, model: "fusion", fusionTier: { overridable: "high" } };
+  const state = EMS.parseSettings(src);
+  assert.equal(state.features.browserUse, "false");
+  assert.equal(state.fusionTier.managed, true);
+  assert.equal(state.fusionTier.value, "high");
+  assert.equal(state.fusionTier.overridable, true);
+  assert.deepEqual(EMS.buildSettings(state), src);
+  assert.deepEqual(EMS.validate(state), []);
+  assert.equal(EMS.hasOverridable(EMS.parseSettings({ fusionTier: { overridable: "high" } })), true);
+  assert.match(EMS.summarizeSettings(state), /New Fusion model selections default to the `high` effort tier\./);
+
+  state.model.value = "auto";
+  assert.ok(EMS.validate(state).some((issue) => issue.level === "info" && issue.step === "model" && /fusionTier only applies/.test(issue.message)));
+});
+
 test("organization help URL round-trips and validates absolute HTTP(S) URLs", () => {
   const state = EMS.parseSettings({ communication: { support: { url: "https://example.com/help" } } });
   assert.equal(state.communication.supportUrl, "https://example.com/help");
@@ -168,6 +184,34 @@ test("overridable wrappers round-trip", () => {
   const state = EMS.parseSettings(src);
   assert.equal(EMS.hasOverridable(state), true);
   assert.deepEqual(EMS.buildSettings(state), src);
+});
+
+test("strictPluginOnlyCustomization round-trips booleans, category arrays, and overrides", () => {
+  const examples = [
+    { strictPluginOnlyCustomization: true },
+    { strictPluginOnlyCustomization: false },
+    { strictPluginOnlyCustomization: [] },
+    { strictPluginOnlyCustomization: ["mcp", "extensions"] },
+    { strictPluginOnlyCustomization: { overridable: true } },
+    { strictPluginOnlyCustomization: { overridable: ["skills", "agents"] } },
+  ];
+  examples.forEach((src) => assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src));
+
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  assert.equal(EMS.hasOverridable(state), true);
+  assert.deepEqual(EMS.validate(state), []);
+});
+
+test("strictPluginOnlyCustomization summary and validation describe selected categories", () => {
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp", "extensions"] } });
+  assert.match(EMS.summarizeSettings(state), /Standalone customizations are restricted for these categories: `mcp`, `extensions`\. This is a team-overridable default\./);
+  assert.deepEqual(EMS.validate(state), []);
+
+  const invalid = EMS.parseSettings({ strictPluginOnlyCustomization: ["unknown"] });
+  assert.deepEqual(EMS.buildSettings(invalid), { strictPluginOnlyCustomization: ["unknown"] });
+  assert.ok(EMS.validate(invalid).some((issue) => issue.level === "error" && issue.step === "plugins"));
+  invalid.strictPluginOnlyCustomization.mode = "all";
+  assert.deepEqual(EMS.validate(invalid), []);
 });
 
 test("full sandbox userPolicy round-trips", () => {
