@@ -809,6 +809,7 @@
   function hasOverridable(s) {
     return !!(
       (s.model.managed && s.model.overridable) ||
+      (s.fusionTier.managed && s.fusionTier.overridable) ||
       (s.autoTier.managed && s.autoTier.overridable) ||
       ["deny", "ask", "allow"].some((k) => s.permissions[k].managed && s.permissions[k].overridable) ||
       (s.extraKnownMarketplaces.managed && s.extraKnownMarketplaces.overridable) ||

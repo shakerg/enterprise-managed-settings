@@ -145,6 +145,7 @@ test("browser use and Fusion effort tier round-trip", () => {
   assert.equal(state.fusionTier.overridable, true);
   assert.deepEqual(EMS.buildSettings(state), src);
   assert.deepEqual(EMS.validate(state), []);
+  assert.equal(EMS.hasOverridable(EMS.parseSettings({ fusionTier: { overridable: "high" } })), true);
   assert.match(EMS.summarizeSettings(state), /New Fusion model selections default to the `high` effort tier\./);
 
   state.model.value = "auto";
