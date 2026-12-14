@@ -893,6 +893,11 @@
           </div>
           <p class="hint">A share link contains the whole configuration in plain form in the URL fragment, so it's never sent to a server. Don't include secrets such as telemetry headers in configurations you share.</p>`,
       })}
+      ${card({
+        title: "Compare before rollout",
+        desc: "Replacing an existing file? See what's added, removed or changed, and whether each change tightens or loosens restrictions for developers.",
+        body: `<div><button type="button" class="btn" data-action="open-compare">Compare with current file…</button></div>`,
+      })}
       ${rolloutKitHtml()}
       ${
         teams
@@ -1312,6 +1317,11 @@
       },
       "open-import": openImport,
       "do-import": doImport,
+      "open-compare": openCompare,
+      "do-compare": doCompare,
+      "compare-copy": copyCompare,
+      "compare-upload": () => $(`#compare-${btn.dataset.side}-file`).click(),
+      "compare-use-builder": () => setCompareSide(btn.dataset.side, currentJson(), "builder settings"),
     };
     if (actions[a]) {
       e.preventDefault();
@@ -1368,6 +1378,98 @@
       $("#import-error").textContent = "";
     });
     e.target.value = "";
+  });
+
+  // ------------------------------------------------------------------ compare
+  const COMPARE_SIDES = ["before", "after"];
+  const compareSource = { before: "", after: "" };
+  let compareResult = null;
+
+  function openCompare() {
+    if (!$("#compare-after").value.trim() && !isEmptyConfig()) setCompareSide("after", currentJson(), "builder settings");
+    $("#compare-dialog").showModal();
+    $(`#compare-${$("#compare-before").value.trim() ? "after" : "before"}`).focus();
+  }
+
+  function setCompareSide(side, text, source) {
+    $(`#compare-${side}`).value = text;
+    compareSource[side] = source;
+    clearCompare();
+  }
+
+  function clearCompare() {
+    compareResult = null;
+    $("#compare-results").innerHTML = "";
+    $("#compare-copy").disabled = true;
+  }
+
+  function compareLabels() {
+    const label = (side) => `${side === "before" ? "Before" : "After"}${compareSource[side] ? ` (${compareSource[side]})` : ""}`;
+    return { before: label("before"), after: label("after") };
+  }
+
+  function doCompare() {
+    compareResult = EMS.compareSettings($("#compare-before").value, $("#compare-after").value);
+    $("#compare-results").innerHTML = compareHtml(compareResult);
+    $("#compare-copy").disabled = !compareResult.ok;
+    $("#compare-results").focus();
+  }
+
+  function copyCompare() {
+    if (compareResult) copyText(EMS.compareMarkdown(compareResult, compareLabels()), "Copied comparison as Markdown");
+  }
+
+  const KIND_LABELS = { added: "Added", removed: "Removed", changed: "Changed" };
+  const EFFECT_LABELS = { tightened: "Tightened", loosened: "Loosened", neutral: "Neutral" };
+  const EFFECT_HEADINGS = { tightened: "Tightened restrictions", loosened: "Loosened restrictions", neutral: "Neutral changes" };
+
+  function compareHtml(r) {
+    if (!r.ok) return callout("error", `<strong>Couldn't compare.</strong><ul style="margin: 4px 0 0; padding-left: 18px">${r.errors.map((e) => `<li>${esc(e.message)}</li>`).join("")}</ul>`);
+    const c = r.counts;
+    const n = r.changes.length;
+    const values = (ch) => {
+      const rows = [];
+      if (ch.added.length) rows.push(["Added", ch.added.join(", ")]);
+      if (ch.removed.length) rows.push(["Removed", ch.removed.join(", ")]);
+      if (!rows.length) {
+        if (ch.before !== null) rows.push(["Before", ch.before]);
+        if (ch.after !== null) rows.push(["After", ch.after]);
+      }
+      return rows.length ? `<dl class="compare-values">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
+    };
+    const groups = EMS.DIFF_EFFECTS.map((effect) => {
+      const list = r.changes.filter((ch) => ch.effect === effect);
+      if (!list.length) return "";
+      return `<section class="compare-group ${effect}" aria-labelledby="cmp-${effect}">
+        <h3 id="cmp-${effect}">${EFFECT_HEADINGS[effect]} <span class="diff-badge ${effect}">${list.length}</span></h3>
+        <ul class="compare-list">${list.map((ch) => `<li class="compare-item">
+          <div class="compare-item-head"><span class="compare-item-title">${esc(ch.section)} › ${esc(ch.label)}</span>
+            <span class="diff-badge">${KIND_LABELS[ch.kind]}</span><span class="diff-badge ${ch.effect}">${EFFECT_LABELS[ch.effect]}</span></div>
+          <p>${esc(ch.impact)}</p>${values(ch)}</li>`).join("")}</ul>
+      </section>`;
+    }).join("");
+    const unknown = r.unknown.length
+      ? callout("warning", `<strong>Unrecognized keys.</strong> The builder doesn't recognize these keys or ignores their values. Check them for typos: ${r.unknown
+          .map((u) => `${u.side === "before" ? "Before" : "After"} <code>${esc(u.path)}</code>`)
+          .join(", ")}.`)
+      : "";
+    const summary = n
+      ? `<p class="compare-summary"><strong>${n} ${n === 1 ? "change" : "changes"}:</strong> ${c.tightened} tightened, ${c.loosened} loosened, ${c.neutral} neutral (${c.added} added, ${c.removed} removed, ${c.changed} changed).</p>`
+      : callout("info", "No differences. Both files apply the same settings.");
+    return summary + unknown + groups;
+  }
+
+  COMPARE_SIDES.forEach((side) => {
+    $(`#compare-${side}`).addEventListener("input", () => {
+      compareSource[side] = "";
+      clearCompare();
+    });
+    $(`#compare-${side}-file`).addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      f.text().then((t) => setCompareSide(side, t, f.name));
+      e.target.value = "";
+    });
   });
 
   function copyJson() {

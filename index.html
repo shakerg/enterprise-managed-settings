@@ -33,6 +33,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
         Import
       </button>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="open-compare" title="Compare two managed-settings.json files before rollout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M21 3l-7 7"/><path d="M8 21H3v-5"/><path d="M3 21l7-7"/></svg>
+        Compare
+      </button>
       <button class="btn btn-ghost btn-sm" type="button" data-action="copy-share" title="Copy a link that opens this configuration">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
         Share link
@@ -106,6 +110,43 @@
       <div class="dialog-foot">
         <button class="btn" value="cancel" formnovalidate>Cancel</button>
         <button class="btn btn-primary" type="button" data-action="do-import">Import</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="compare-dialog" class="compare-dialog" aria-labelledby="compare-title">
+    <form method="dialog">
+      <div class="dialog-body">
+        <h2 id="compare-title" style="font-size: var(--fs-lg)">Compare settings files</h2>
+        <p class="hint">See what changes for developers before you roll out a new <code>managed-settings.json</code>. Paste or upload each file, or use the settings you're building. Key order and whitespace are ignored. Nothing is uploaded.</p>
+        <div class="compare-inputs">
+          <fieldset class="compare-side">
+            <legend id="compare-before-label">Before (current file)</legend>
+            <p class="hint" id="compare-before-hint">The file developers have today. Enter <code>{}</code> for a first rollout.</p>
+            <textarea class="textarea" id="compare-before" spellcheck="false" aria-labelledby="compare-before-label" aria-describedby="compare-before-hint" placeholder='{ "model": "auto" }'></textarea>
+            <div class="inline">
+              <input type="file" id="compare-before-file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true">
+              <button class="btn btn-sm" type="button" data-action="compare-upload" data-side="before">Upload file…</button>
+              <button class="btn btn-sm" type="button" data-action="compare-use-builder" data-side="before">Use builder settings</button>
+            </div>
+          </fieldset>
+          <fieldset class="compare-side">
+            <legend id="compare-after-label">After (proposed file)</legend>
+            <p class="hint" id="compare-after-hint">The file you plan to roll out.</p>
+            <textarea class="textarea" id="compare-after" spellcheck="false" aria-labelledby="compare-after-label" aria-describedby="compare-after-hint" placeholder='{ "model": "auto" }'></textarea>
+            <div class="inline">
+              <input type="file" id="compare-after-file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true">
+              <button class="btn btn-sm" type="button" data-action="compare-upload" data-side="after">Upload file…</button>
+              <button class="btn btn-sm" type="button" data-action="compare-use-builder" data-side="after">Use builder settings</button>
+            </div>
+          </fieldset>
+        </div>
+        <div class="compare-results" id="compare-results" role="region" aria-label="Comparison results" aria-live="polite" tabindex="-1"></div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn" value="cancel" formnovalidate>Close</button>
+        <button class="btn" type="button" data-action="compare-copy" id="compare-copy" disabled>Copy as Markdown</button>
+        <button class="btn btn-primary" type="button" data-action="do-compare">Compare</button>
       </div>
     </form>
   </dialog>

@@ -14,6 +14,12 @@ window.EMS_WHATS_NEW = [
   {
     "date": "2026-12-14",
     "type": "setting",
+    "title": "Compare two settings files before rollout",
+    "step": "review"
+  },
+  {
+    "date": "2026-12-14",
+    "type": "setting",
     "title": "Share a draft configuration with a link",
     "step": "review"
   },
