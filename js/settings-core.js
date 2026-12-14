@@ -754,6 +754,8 @@
   };
   const ROLLOUT_DATE = "[DATE]";
   const ROLLOUT_CONTACT = "[CONTACT]";
+  // JetBrains minimum versions refer to the GitHub Copilot plugin, not the IDE.
+  const rolloutClientName = (c) => (c.client === "jetbrains" ? "GitHub Copilot plugin for JetBrains IDEs" : c.name);
 
   function rolloutDeployment(s, settings) {
     const teams = hasOverridable(s);
@@ -822,7 +824,7 @@
           : `new Copilot conversations will default to \`${s.model.value}\``);
     }
     if (s.allowedMcpServers.managed) changes.push("Copilot can only use approved MCP servers");
-    if (s.sandbox.managed && s.sandbox.enabled === "true") changes.push("Copilot agent sessions will run in a sandbox");
+    if (s.sandbox.managed && s.sandbox.enabled === "true") changes.push("sandboxing will be on by default for supported Copilot agent sessions");
     if (s.permissions.deny.managed && s.permissions.deny.rules.length) changes.push("some agent operations will be blocked");
     if (s.enabledPlugins.managed && s.enabledPlugins.items.some((i) => i.enabled)) changes.push("some plugins will be installed for you");
     if (!changes.length) return `Starting ${ROLLOUT_DATE}, GitHub Copilot will use updated enterprise settings.`;
@@ -836,7 +838,7 @@
       .replace(/^## /gm, "#### ");
     const versions = matrix.clients.filter((c) => c.minVersion);
     const todo = [];
-    if (versions.length) todo.push(`Update your clients: ${versions.map((c) => `${c.name} ${c.minVersion} or later`).join(", ")}.`);
+    if (versions.length) todo.push(`Update your clients: ${versions.map((c) => `${rolloutClientName(c)} ${c.minVersion} or later`).join(", ")}.`);
     if (s.sandbox.managed) todo.push("Older clients that don't support sandbox settings can't connect once these settings are active.");
     if (s.allowedMcpServers.managed) todo.push(`Need an MCP server that isn't on the approved list? Contact ${ROLLOUT_CONTACT} with the server name and how you use it.`);
     todo.push(`Questions, or something blocking your work? Contact ${ROLLOUT_CONTACT}.`);
@@ -847,7 +849,7 @@
       "",
       rolloutHeadline(s),
       "",
-      "Your enterprise is rolling out managed settings for GitHub Copilot. They apply automatically to the Copilot clients that support them, and you can't change them in your own settings.",
+      "Your enterprise is rolling out managed settings for GitHub Copilot. They apply automatically to the Copilot clients that support them. Some are enforced, while others set defaults or leave the choice to you, as described below.",
       "",
       summary ? `### What's changing\n\n${summary}` : "No settings are managed yet.",
       "",
@@ -867,7 +869,7 @@
         : "Check that related Copilot policies in AI controls are set as expected.",
       versions.length
         ? `Check minimum client versions${s.sandbox.managed ? " (older clients are blocked while `sandbox` is managed)" : ""}: ${versions
-            .map((c) => `${c.name} ${c.minVersion}+ (for \`${c.minVersionKey}\`)`)
+            .map((c) => `${rolloutClientName(c)} ${c.minVersion}+ (for \`${c.minVersionKey}\`)`)
             .join(", ")}.`
         : "Check that users are on supported clients. No minimum versions apply to this configuration.",
       "Commit the file and check \"Copilot settings validation\" on the **Agents** tab in AI controls.",

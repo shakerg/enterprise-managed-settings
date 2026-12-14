@@ -574,7 +574,9 @@ test("rollout checklist lists minimum client versions for version-gated settings
   assert.match(kit.checklist, /older clients are blocked while `sandbox` is managed/);
   assert.match(kit.checklist, /Copilot CLI 1\.0\.104-3\+ \(for `fusionTier`\)/);
   assert.match(kit.checklist, /VS Code 1\.144\.0\+/);
-  assert.match(kit.checklist, /JetBrains IDEs 1\.21\.0\+/);
+  assert.match(kit.checklist, /GitHub Copilot plugin for JetBrains IDEs 1\.21\.0\+/);
+  assert.match(kit.announcement, /GitHub Copilot plugin for JetBrains IDEs 1\.21\.0 or later/);
+  assert.match(kit.announcement, /sandboxing will be on by default for supported Copilot agent sessions/);
   assert.match(kit.checklist, /related Copilot policies are set: .*Copilot CLI/, "related policies are listed");
   assert.match(kit.announcement, /Update your clients: Copilot CLI 1\.0\.104-3 or later/);
   const teams = EMS.rolloutKit(EMS.parseSettings(JSON.stringify({ model: { overridable: "auto" }, forceRemoteSettingsRefresh: true })));
