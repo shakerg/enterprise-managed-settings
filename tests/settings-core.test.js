@@ -184,6 +184,34 @@ test("overridable wrappers round-trip", () => {
   assert.deepEqual(EMS.buildSettings(state), src);
 });
 
+test("strictPluginOnlyCustomization round-trips booleans, category arrays, and overrides", () => {
+  const examples = [
+    { strictPluginOnlyCustomization: true },
+    { strictPluginOnlyCustomization: false },
+    { strictPluginOnlyCustomization: [] },
+    { strictPluginOnlyCustomization: ["mcp", "extensions"] },
+    { strictPluginOnlyCustomization: { overridable: true } },
+    { strictPluginOnlyCustomization: { overridable: ["skills", "agents"] } },
+  ];
+  examples.forEach((src) => assert.deepEqual(EMS.buildSettings(EMS.parseSettings(src)), src));
+
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  assert.equal(EMS.hasOverridable(state), true);
+  assert.deepEqual(EMS.validate(state), []);
+});
+
+test("strictPluginOnlyCustomization summary and validation describe selected categories", () => {
+  const state = EMS.parseSettings({ strictPluginOnlyCustomization: { overridable: ["mcp", "extensions"] } });
+  assert.match(EMS.summarizeSettings(state), /Standalone customizations are restricted for these categories: `mcp`, `extensions`\. This is a team-overridable default\./);
+  assert.deepEqual(EMS.validate(state), []);
+
+  const invalid = EMS.parseSettings({ strictPluginOnlyCustomization: ["unknown"] });
+  assert.deepEqual(EMS.buildSettings(invalid), { strictPluginOnlyCustomization: ["unknown"] });
+  assert.ok(EMS.validate(invalid).some((issue) => issue.level === "error" && issue.step === "plugins"));
+  invalid.strictPluginOnlyCustomization.mode = "all";
+  assert.deepEqual(EMS.validate(invalid), []);
+});
+
 test("full sandbox userPolicy round-trips", () => {
   const src = {
     sandbox: {
@@ -398,4 +426,13 @@ test("support matrix flags nested and conditional keys from the docs example", (
   const ca = EMS.supportMatrix({ sandbox: { userPolicy: { network: { extraCaCertificates: ["/etc/ca.pem"] } } } });
   assert.deepEqual(ca.rows.map((r) => r.key), ["sandbox", "sandbox.userPolicy.network.extraCaCertificates"]);
   assert.ok(clientOf(ca, "app").unsupported.includes("sandbox.userPolicy.network.extraCaCertificates"));
+});
+
+test("strictPluginOnlyCustomization is partial in VS Code and undocumented outside local clients", () => {
+  const m = EMS.supportMatrix({ strictPluginOnlyCustomization: { overridable: ["mcp"] } });
+  const row = m.rows[0];
+  assert.equal(row.key, "strictPluginOnlyCustomization");
+  assert.equal(cell(row, "vscode").status, "partial");
+  assert.equal(cell(row, "cli").status, "supported");
+  assert.deepEqual(clientOf(m, "jetbrains").unknown, ["strictPluginOnlyCustomization"]);
 });
