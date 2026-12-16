@@ -1069,6 +1069,30 @@
 
   // ---------- validate ----------
   // Returns [{level: "error"|"warning"|"info", step, message}]
+  // Explains why an import would replace the builder state with nothing, or returns null when it is safe.
+  // JSON and shape errors are left to parseSettings.
+  const CONFIGURATOR_PLAN_SCHEMA = "github-enterprise-settings-configurator.desired-state";
+  function importProblem(json) {
+    let src;
+    try {
+      src = typeof json === "string" ? JSON.parse(json) : json;
+    } catch (err) {
+      return null;
+    }
+    if (!isObj(src) || !Object.keys(src).length) return null;
+    if (isObj(src.schema) && src.schema.name === CONFIGURATOR_PLAN_SCHEMA) {
+      return "This is a GitHub Enterprise Settings Configurator plan export, not a managed-settings.json file. Download the managed-settings draft from the configurator's review step and import that instead.";
+    }
+    let built;
+    try {
+      built = buildSettings(parseSettings(src));
+    } catch (err) {
+      return null;
+    }
+    if (Object.keys(built).length) return null;
+    return "This file has no managed settings the builder recognizes, so importing it would clear your configuration. Check that it is a managed-settings.json file.";
+  }
+
   function validate(s) {
     const issues = [];
     const add = (level, step, message) => issues.push({ level, step, message });
@@ -1931,6 +1955,7 @@
     summarizeSettings,
     rolloutKit,
     parseSettings,
+    importProblem,
     validate,
     hasOverridable,
     preset,
