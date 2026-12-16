@@ -6,6 +6,12 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
+    "date": "2026-12-16",
+    "type": "model",
+    "title": "1 model added: kimi-k3.1-pro; 4 removed: claude-fable-5, gemini-3.8-flash, gemini-4-argon and 1 more",
+    "step": "model"
+  },
+  {
     "date": "2026-12-14",
     "type": "setting",
     "title": "Generate a rollout kit with deployment steps, a developer announcement and a checklist",
