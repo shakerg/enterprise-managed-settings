@@ -536,8 +536,10 @@
         const rules = p[kind];
         if (!rules.managed) return "";
         if (!rules.rules.length) {
-          if (kind === "allow") return "An empty allow list is managed, so unmatched operations require approval.";
-          return `${kind[0].toUpperCase()}${kind.slice(1)} rules are managed; no operations are listed.`;
+          const sentence = kind === "allow"
+            ? "An empty allow list is managed and matches no operations, so every supported operation requires approval."
+            : `No ${kind} rules are listed. Because this list is managed, unmatched supported operations require approval.`;
+          return `${sentence}${rules.overridable ? teamDefault : ""}`;
         }
         const sentence = kind === "deny"
           ? `Copilot blocks operations matching ${list(rules.rules)}.`
@@ -1088,8 +1090,8 @@
           add("error", "permissions", `Invalid ${k} rule "${rule}". Use Shell(...), Read(...), Edit(...), or Domain(...).`);
       });
     });
-    if (s.permissions.allow.managed && s.permissions.allow.rules.length)
-      add("info", "permissions", "Declaring an allow list means unmatched operations will require approval.");
+    if (["deny", "ask", "allow"].some((k) => s.permissions[k].managed))
+      add("info", "permissions", "Managing any deny, ask, or allow list means unmatched supported operations require approval, even when the list is empty. An empty allow list matches no operations, so every supported operation requires approval.");
 
     if (s.remoteControl.managed && s.remoteControl.mode === "requireSSO" && !s.remoteControl.orgs.filter((o) => clean(o)).length)
       add("error", "access", 'remoteControl mode "requireSSO" requires at least one organization.');

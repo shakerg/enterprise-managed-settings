@@ -9,7 +9,7 @@
   const DOCS = "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings";
   const DOCS_START = "https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/get-started";
   const DOCS_DEPLOY = "https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings";
-  const DOCS_TEAMS = "https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/override-settings-for-teams";
+  const DOCS_TEAMS = "https://docs.github.com/en/enterprise-cloud@latest/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/scope-and-test-settings-for-teams";
 
   // ------------------------------------------------------------------ state
   let state = loadState();
@@ -491,6 +491,7 @@
       ${header(null, "Permissions", "Control approval modes and which operations agents can perform. Rules apply with <strong>deny &gt; ask &gt; allow</strong> precedence.")}
       ${stepIssuesHtml("permissions")}
       ${policyNotesHtml("permissions")}
+      ${callout("info", `Managing any <code>deny</code>, <code>ask</code>, or <code>allow</code> list—including an empty list—means unmatched supported operations require approval. An empty <code>allow</code> list matches no operations, so every supported operation requires approval. Overridable lists, including empty lists, apply to all users without a team-specific value. To apply a list only to an enterprise team, leave it unmanaged here and set it only in the matching team file. <a href="${DOCS_TEAMS}" target="_blank" rel="noopener">Learn about team settings</a>.`)}
       ${card({
         title: "Disable bypass mode",
         key: "permissions.disableBypassPermissionsMode",
@@ -525,7 +526,7 @@
       </details>
       ${ruleCard("deny", "Deny rules", "Blocks matching operations for all users, even if they also match an ask or allow rule.")}
       ${ruleCard("ask", "Ask rules", "Requires a fresh, one-time human approval. Can't be satisfied by bypass mode, auto-approval, hooks, or earlier grants.")}
-      ${ruleCard("allow", "Allow rules", "Lets matching operations run without a prompt. Declaring an allow list means unmatched operations require approval.")}
+      ${ruleCard("allow", "Allow rules", "Lets matching operations run without a prompt. An empty list matches no operations, so every supported operation requires approval.")}
     `;
   }
 
