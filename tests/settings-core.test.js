@@ -678,3 +678,14 @@ test("rollout checklist lists minimum client versions for version-gated settings
   assert.match(teams.deployment, /team-mappings\.json/);
   assert.match(teams.deployment, /forceRemoteSettingsRefresh/);
 });
+
+test("importProblem rejects files that would clear the configuration", () => {
+  const plan = { schema: { name: "github-enterprise-settings-configurator.desired-state", version: 2 }, plan: {} };
+  assert.match(EMS.importProblem(JSON.stringify(plan)), /Configurator plan export/);
+  assert.match(EMS.importProblem({ settings: { computerUse: false } }), /no managed settings the builder recognizes/);
+  assert.equal(EMS.importProblem(DOCS_EXAMPLE), null);
+  assert.equal(EMS.importProblem({ sandbox: { enabled: true } }), null);
+  assert.equal(EMS.importProblem("{}"), null, "an empty object is a deliberate blank import");
+  assert.equal(EMS.importProblem("not json"), null, "parse errors are left to parseSettings");
+  assert.equal(EMS.importProblem("[]"), null, "shape errors are left to parseSettings");
+});

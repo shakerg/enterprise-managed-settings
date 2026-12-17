@@ -1359,8 +1359,14 @@
   }
 
   function doImport() {
+    const text = $("#import-text").value;
+    const problem = EMS.importProblem(text);
+    if (problem) {
+      $("#import-error").textContent = "Couldn't import: " + problem;
+      return;
+    }
     try {
-      state = EMS.parseSettings($("#import-text").value); modelCustom = false;
+      state = EMS.parseSettings(text); modelCustom = false;
       $("#import-dialog").close();
       commit(false);
       goto(1);
