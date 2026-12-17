@@ -6,6 +6,27 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
+    "date": "2026-12-17",
+    "type": "setting",
+    "title": "Clarify how empty deny lists affect unmatched operations",
+    "step": "permissions",
+    "key": "permissions.deny"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "setting",
+    "title": "Clarify how empty ask lists affect unmatched operations",
+    "step": "permissions",
+    "key": "permissions.ask"
+  },
+  {
+    "date": "2026-12-17",
+    "type": "setting",
+    "title": "Clarify how empty allow lists affect unmatched operations",
+    "step": "permissions",
+    "key": "permissions.allow"
+  },
+  {
     "date": "2026-12-16",
     "type": "model",
     "title": "1 model added: kimi-k3.1-pro; 4 removed: claude-fable-5, gemini-3.8-flash, gemini-4-argon and 1 more",

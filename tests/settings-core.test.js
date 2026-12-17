@@ -58,8 +58,22 @@ test("settings summary includes configured empty values and omits unrelated sett
   state.permissions.allow = { managed: true, overridable: false, rules: [] };
   const summary = EMS.summarizeSettings(state);
   assert.match(summary, /The enterprise model default is removed for this team; users choose\./);
-  assert.match(summary, /An empty allow list is managed, so unmatched operations require approval\./);
+  assert.match(summary, /An empty allow list is managed and matches no operations, so every supported operation requires approval\./);
   assert.doesNotMatch(summary, /Auto routing tier|Default permission mode|not managed/i);
+});
+
+test("managed permission lists require approval for unmatched supported operations, including empty lists", () => {
+  for (const kind of ["deny", "ask", "allow"]) {
+    const state = EMS.defaultState();
+    state.permissions[kind] = { managed: true, overridable: true, rules: [] };
+    const settings = EMS.buildSettings(state);
+    assert.deepEqual(settings.permissions[kind], { overridable: [] });
+    assert.deepEqual(EMS.buildSettings(EMS.parseSettings(settings)), settings);
+    const info = EMS.validate(state).find((issue) => issue.level === "info" && issue.message.includes("Managing any deny"));
+    assert.ok(info, `${kind} list should trigger the approval guidance`);
+    assert.match(info.message, /even when the list is empty/);
+    assert.match(EMS.summarizeSettings(state), /team-overridable default/);
+  }
 });
 
 test("settings summary explains managed values and team-overridable defaults", () => {
