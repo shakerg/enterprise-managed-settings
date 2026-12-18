@@ -6,6 +6,13 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
+    "date": "2026-12-18",
+    "type": "setting",
+    "title": "Clarify sandbox session opt-outs and managed locks in the Copilot app",
+    "step": "sandbox",
+    "key": "sandbox"
+  },
+  {
     "date": "2026-12-17",
     "type": "setting",
     "title": "Clarify how empty deny lists affect unmatched operations",
