@@ -617,6 +617,14 @@ test("support matrix takes the highest minimum version across settings", () => {
   assert.equal(cell(m.rows.find((r) => r.key === "sandbox"), "vscode").status, "partial");
 });
 
+test("sandbox app support describes managed locks without implying the full policy is visible", () => {
+  const app = cell(EMS.supportMatrix({ sandbox: { enabled: true } }).rows[0], "app");
+  assert.equal(app.status, "supported");
+  assert.equal(app.min, "1.1.26");
+  assert.match(app.note, /Repository settings show enforced settings as locked/);
+  assert.match(app.note, /not the complete effective managed policy/);
+});
+
 test("support matrix flags nested and conditional keys from the docs example", () => {
   const m = EMS.supportMatrix(DOCS_EXAMPLE);
   const keys = m.rows.map((r) => r.key);

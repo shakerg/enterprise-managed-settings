@@ -746,9 +746,9 @@
       <div class="subcard">
         <div class="subcard-title">Enforcement</div>
         <div>
-          ${triRow(`${S}.enabled`, "<code>enabled</code>", "Require sandboxing. Users can't turn it off in config or with <code>--no-sandbox</code>.")}
+          ${triRow(`${S}.enabled`, "<code>enabled</code>", "Require sandboxing. Users can't turn it off in config or with <code>--no-sandbox</code>. If policy permits bypass, users can opt out for the current session from a sandbox-bypass prompt, with <code>/sandbox disable</code> in Copilot CLI, or with <code>/sandbox off</code> in the Copilot app. The saved policy is unchanged.")}
           ${triRow(`${S}.failIfUnavailable`, "<code>failIfUnavailable</code>", "With enabled, block model and tool execution if the sandbox can't be enforced.")}
-          ${triRow(`${S}.allowBypass`, "<code>allowBypass</code>", "Off prevents commands running outside the sandbox and session-level opt-outs.")}
+          ${triRow(`${S}.allowBypass`, "<code>allowBypass</code>", "Off prevents commands running outside the sandbox and session-level opt-outs, including from the bypass prompt, <code>/sandbox disable</code> in Copilot CLI, and <code>/sandbox off</code> in the Copilot app.")}
           ${triRow(`${S}.addCurrentWorkingDirectory`, "<code>addCurrentWorkingDirectory</code>", "Off stops automatically granting read/write to the current directory.")}
           ${triRow(`${S}.sandboxMcpServers`, "<code>sandboxMcpServers</code>", "On requires local MCP servers to run in the sandbox.")}
           ${triRow(`${S}.sandboxLspServers`, "<code>sandboxLspServers</code>", "On requires language servers to run in the sandbox. In Copilot CLI, this Boolean defaults to On and applies when sandboxing is enabled.")}

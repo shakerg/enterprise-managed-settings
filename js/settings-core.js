@@ -137,7 +137,7 @@
       notes: {
         cli: "Older clients are blocked.",
         vscode: "Applies only to Agent Host sessions using its built-in sandbox. Older clients are blocked.",
-        app: "Older clients are blocked.",
+        app: "Older clients are blocked. Repository settings show enforced settings as locked, but not the complete effective managed policy.",
       },
     },
     {
