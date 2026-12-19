@@ -6,6 +6,12 @@
    scripts/update-models.js appends model entries automatically. Keep the JSON array valid. */
 window.EMS_WHATS_NEW = [
   {
+    "date": "2026-12-19",
+    "type": "model",
+    "title": "1 model added: gemini-helium; 2 removed: mai-code-1.1-flash, kimi-k3",
+    "step": "model"
+  },
+  {
     "date": "2026-12-17",
     "type": "setting",
     "title": "Clarify how empty deny lists affect unmatched operations",
