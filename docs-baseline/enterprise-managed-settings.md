@@ -344,7 +344,7 @@ Sets your preferred model as the default for new conversations. This lets you ch
 
 * Set `model` to `"fusion"` to use Copilot Fusion as the default, so new sessions choose a model or execution pattern automatically unless the user specifies a different model on a per-conversation basis. See [About GitHub Copilot Fusion](/en/enterprise-cloud@latest/copilot/concepts/models/copilot-fusion).
 * Set `model` to `"auto"` to use auto model selection as the default, so new sessions choose a model automatically unless the user specifies a different model on a per-conversation basis. See [About GitHub Copilot auto model selection](/en/enterprise-cloud@latest/copilot/concepts/models/auto-model-selection).
-* Set `model` to a specific model and version to make that model the default for new conversations, for example `"kimi-k3"`.
+* Set `model` to a specific model and version to make that model the default for new conversations, for example `"claude-sonnet-5.5"`.
 
 This key is overridable by enterprise team mapping. In your `managed-settings.json`, use the `{ "overridable": "auto" }` syntax to specialize the key's configuration for an enterprise team. You can then set `"model": "unmanaged"` in an enterprise team settings file, providing a specialization that takes precedence over `managed-settings.json` for members of that enterprise team.
 
